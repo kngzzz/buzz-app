@@ -259,7 +259,7 @@ it("settles a save in Edit after switching to View and back while it was in flig
 it("says when the Canvas is empty", async () => {
   mount(async () => undefined);
   expect(
-    await within(view()).findByText("This Canvas is empty."),
+    await within(view()).findByText("No shared notes on this canvas yet."),
   ).toBeInTheDocument();
 });
 

@@ -118,7 +118,7 @@ export function CanvasView({
             codeBlocks={codeBlocks}
           />
         ) : (
-          <p className="text-secondary">This Canvas is empty.</p>
+          <p className="text-secondary">No shared notes on this canvas yet.</p>
         )}
       </article>
     </LoadingRegion>

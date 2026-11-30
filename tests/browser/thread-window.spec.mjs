@@ -566,6 +566,12 @@ for (const reading of [false, true, "exact"])
       // reply stays put.
       const held = reading ? child : newest;
       const top = () => held.evaluate((el) => el.getBoundingClientRect().top);
+      // The reader holds the reply they read: open with the child, the
+      // oldest loaded reply, just above the view.
+      if (reading === true) {
+        await expect(history.locator("ol [data-message-id]")).toHaveCount(10);
+        await reopen(page, 120);
+      }
       // With no gesture the thread reads the page that holds the child's parent
       // behind its first window. That read is held: the first page is positioned
       // and readable, and nothing calls the parent unavailable.
@@ -576,7 +582,7 @@ for (const reading of [false, true, "exact"])
         )
         .toBe(2);
       await expect(history).not.toHaveAttribute("data-positioning");
-      await expect(held).toBeInViewport({ ratio: 1 });
+      if (reading !== true) await expect(held).toBeInViewport({ ratio: 1 });
       await expect(child).toBeVisible();
       await expect(
         history.getByText("Earlier reply unavailable in loaded history."),
@@ -617,3 +623,175 @@ for (const reading of [false, true, "exact"])
       await server.close();
     }
   });
+
+// Opens the paged fixture thread as a reader whose read state says
+// `readThrough`, and returns its panel parts.
+async function openRead(page, readThrough) {
+  const server = await createServer({
+    root: fileURLToPath(new URL("../../", import.meta.url)),
+    configFile: false,
+    envFile: false,
+    plugins: [react()],
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0, strictPort: false },
+  });
+  await server.listen();
+  await page.goto(
+    `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/messages.html?threadWindow=1&threadHeight=600&readThrough=${readThrough}`,
+  );
+  const panel = page.getByRole("complementary", {
+    name: "Thread",
+    exact: true,
+  });
+  const history = panel.getByRole("region", { name: "Thread messages" });
+  return {
+    server,
+    panel,
+    history,
+    replies: history.locator("ol [data-message-id]"),
+    filters: () => page.evaluate(() => window.messagesFixture.report.filters),
+    gap: () =>
+      history.evaluate(
+        (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+      ),
+    toBottom: async () => {
+      await history.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      await history.hover();
+      await page.mouse.wheel(0, 300);
+    },
+  };
+}
+
+test("a thread never read opens at its root and reads newer replies as the reader scrolls down", async ({
+  page,
+}) => {
+  const errors = watchPageErrors(page);
+  const thread = await openRead(page, "never");
+  const { panel, history, replies } = thread;
+  try {
+    await expect(replies).toHaveCount(10);
+    await expect(
+      panel.getByText("First root", { exact: true }).first(),
+    ).toBeInViewport();
+    await expect(replies.first()).toContainText("Reply with image");
+    expect(await history.evaluate((el) => el.scrollTop)).toBe(0);
+    const [first] = await thread.filters();
+    expect(first.direction).toBe("newer");
+    expect(first.since).toBeUndefined();
+    // The latest reply is pages away, so the way to it shows from the start.
+    const jump = panel.getByRole("button", { name: "Jump to latest" });
+    await expect(jump).toBeVisible();
+    // A live reply waits behind the replies not read yet.
+    await page.evaluate(() => window.messagesFixture.live());
+    await thread.toBottom();
+    await expect(replies).toHaveCount(60);
+    const next = (await thread.filters()).at(-1);
+    expect(next.direction).toBe("newer");
+    expect(next.since).toBeDefined();
+    expect(next.after_id).toBeDefined();
+    await expect(history.getByText("Live reply", { exact: true })).toHaveCount(
+      0,
+    );
+    // Rows stay in order, oldest first, with none repeated.
+    const ids = await replies.evaluateAll((rows) =>
+      rows.map((row) => row.dataset.messageId),
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+    // Pages read on the way are not new messages.
+    await jump.click();
+    await expect(
+      panel.getByText("First root reply 302", { exact: true }),
+    ).toBeInViewport();
+    await expect(
+      history.getByText("Live reply", { exact: true }),
+    ).toBeVisible();
+    await expect.poll(thread.gap).toBeLessThan(2);
+    // The newest replies replace the oldest ones rather than leaving a gap.
+    await expect(panel.getByText("Reply with image")).toHaveCount(0);
+    expect(errors.unexplained()).toEqual([]);
+  } finally {
+    await thread.server.close();
+  }
+});
+
+test("a read thread opens at its first unread reply, reading older replies above and newer below", async ({
+  page,
+}) => {
+  const errors = watchPageErrors(page);
+  // Reply i is at 10 + i: replies 191 on are unread.
+  const thread = await openRead(page, 200);
+  const { panel, history, replies } = thread;
+  try {
+    const firstUnread = panel.getByText("First root reply 191", {
+      exact: true,
+    });
+    await expect(firstUnread).toBeInViewport();
+    // Older replies are still to read, so the root waits above them.
+    await expect(panel.getByText("First root reply 190")).toHaveCount(0);
+    const [first] = await thread.filters();
+    expect(first).toMatchObject({
+      direction: "newer",
+      since: 200,
+      after_id: "0".repeat(64),
+    });
+    await thread.toBottom();
+    await expect(
+      panel.getByText("First root reply 250", { exact: true }),
+    ).toHaveCount(1);
+    // Scrolling up reads the replies before the read time, in order, without
+    // moving the reply being read.
+    await history.evaluate((el) => {
+      el.scrollTop = 0;
+      el.dispatchEvent(new Event("scroll"));
+    });
+    await settled(page);
+    const top = () =>
+      firstUnread.evaluate((row) => row.getBoundingClientRect().top);
+    const before = await top();
+    await history.hover();
+    await page.mouse.wheel(0, -300);
+    await expect(
+      panel.getByText("First root reply 190", { exact: true }),
+    ).toHaveCount(1);
+    const older = (await thread.filters()).find(
+      (filter) => filter.until === 200,
+    );
+    expect(older).toMatchObject({ before_id: "0".repeat(64) });
+    expect(older.direction).toBeUndefined();
+    await settled(page);
+    expect(Math.abs((await top()) - before)).toBeLessThan(1);
+    const ids = await replies.evaluateAll((rows) =>
+      rows.map((row) => row.dataset.messageId),
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(errors.unexplained()).toEqual([]);
+  } finally {
+    await thread.server.close();
+  }
+});
+
+test("a read thread with nothing unread opens at its newest reply", async ({
+  page,
+}) => {
+  const errors = watchPageErrors(page);
+  const thread = await openRead(page, 5000);
+  const { panel } = thread;
+  try {
+    await expect(
+      panel.getByText("First root reply 302", { exact: true }),
+    ).toBeInViewport();
+    await expect.poll(thread.gap).toBeLessThan(2);
+    const filters = await thread.filters();
+    expect(filters[0]).toMatchObject({ direction: "newer", since: 5000 });
+    expect(filters[1].direction).toBeUndefined();
+    await expect(
+      panel.getByRole("button", { name: "Jump to latest" }),
+    ).toBeHidden();
+    expect(errors.unexplained()).toEqual([]);
+  } finally {
+    await thread.server.close();
+  }
+});

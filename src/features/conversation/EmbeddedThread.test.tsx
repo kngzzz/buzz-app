@@ -141,6 +141,7 @@ function fixture(
     subscribe: () => () => {},
     attention: () => ({ unread: false }),
     threadReadThrough: () => -1,
+    threadMarked: () => undefined,
     enterChannel: vi.fn(async () => {}),
     leaveChannel: vi.fn(),
     setChannelActive: vi.fn(),

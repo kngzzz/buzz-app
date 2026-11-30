@@ -173,7 +173,11 @@ const message = "${"wide-content-".repeat(35)}";
 \`\`\`
 
 [Safe link](https://example.com/path) [Unhandled link](https://example.com/unhandled)`
-            : `${root.content} reply ${i}`,
+            : strictWindows
+              ? // Tall enough that the newest window overflows its reader
+                // without the root, which waits above unloaded pages.
+                `${root.content} reply ${i}\n\n${"Paged thread fixture line. ".repeat(12)}`
+              : `${root.content} reply ${i}`,
           10 + i,
           [
             ["e", root.id, "", "reply"],
@@ -353,25 +357,32 @@ const owner = createRelaySession({
                 failOlderPages--;
                 throw new Error("Older page failed");
               }
+              const newer = filter.direction === "newer";
               const eligible = events
                 .filter(
                   (event) =>
                     threadReference(event)?.rootId === rootId &&
-                    (filter.until === undefined ||
-                      event.created_at < filter.until ||
-                      (event.created_at === filter.until &&
-                        event.id > (filter.before_id ?? ""))),
+                    (newer
+                      ? filter.since === undefined ||
+                        event.created_at > filter.since ||
+                        (event.created_at === filter.since &&
+                          event.id < (filter.after_id ?? ""))
+                      : filter.until === undefined ||
+                        event.created_at < filter.until ||
+                        (event.created_at === filter.until &&
+                          event.id > (filter.before_id ?? ""))),
                 )
-                .sort(
-                  (a, b) =>
-                    b.created_at - a.created_at || a.id.localeCompare(b.id),
+                .sort((a, b) =>
+                  newer
+                    ? a.created_at - b.created_at || b.id.localeCompare(a.id)
+                    : b.created_at - a.created_at || a.id.localeCompare(b.id),
                 );
               const page = eligible.slice(0, filter.limit);
               const last = page.at(-1);
               const canonical = JSON.stringify([
                 "tw",
                 1,
-                "older",
+                newer ? "newer" : "older",
                 "fixture.test",
                 viewer.pubkey,
                 filter["#h"]?.[0],
@@ -379,9 +390,13 @@ const owner = createRelaySession({
                 filter.limit,
                 100,
                 [9, 40002],
-                filter.until === undefined
-                  ? null
-                  : [filter.until, filter.before_id],
+                newer
+                  ? filter.since === undefined
+                    ? null
+                    : [filter.since, filter.after_id]
+                  : filter.until === undefined
+                    ? null
+                    : [filter.until, filter.before_id],
                 true,
               ]);
               const digest = [
@@ -405,7 +420,7 @@ const owner = createRelaySession({
                   ],
                   content: JSON.stringify({
                     version: 1,
-                    direction: "older",
+                    direction: newer ? "newer" : "older",
                     has_more: eligible.length > page.length,
                     next_cursor:
                       eligible.length > page.length && last
@@ -464,6 +479,38 @@ const owner = createRelaySession({
   },
 });
 owner.session.channels.ensureList();
+// The reader's place in the thread, as read state gives it: "never" for a
+// thread never read, otherwise the time read through. Without it read state
+// is unavailable and the thread opens at its newest reply.
+const readThrough = new URLSearchParams(location.search).get("readThrough");
+const unread = owner.session.unread;
+// Snapshots keep their identity, as subscribers compare them.
+const observed = new WeakMap<object, ReturnType<typeof unread.snapshot>>();
+const threadSession = Object.create(owner.session, {
+  unread: {
+    value: Object.create(
+      unread,
+      readThrough === null
+        ? { threadMarked: { value: () => undefined } }
+        : {
+            threadMarked: { value: () => readThrough !== "never" },
+            threadReadThrough: { value: () => Number(readThrough) || 0 },
+            snapshot: {
+              value: (target: Parameters<typeof unread.snapshot>[0]) => {
+                const snapshot = unread.snapshot(target);
+                if (target.kind !== "thread") return snapshot;
+                const shown = observed.get(snapshot) ?? {
+                  ...snapshot,
+                  observedCount: 1,
+                };
+                observed.set(snapshot, shown);
+                return shown;
+              },
+            },
+          },
+    ),
+  },
+});
 Object.assign(window, {
   messagesFixture: {
     report,
@@ -613,7 +660,7 @@ function Fixture() {
   const thread = (
     <ThreadPanel
       extensions={extensions}
-      session={owner.session}
+      session={threadSession}
       scope={scope}
       channelId={channelId}
       channelName={channelId}

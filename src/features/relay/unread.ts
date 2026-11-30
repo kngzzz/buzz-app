@@ -226,6 +226,9 @@ export interface UnreadCapability {
    * floor. Individual reply marks do not count: they say nothing of older
    * replies. */
   threadReadThrough(channelId: string, rootId: string): number;
+  /** Whether the thread has its own read or catch-up mark, as one read to its
+   * end has; undefined when read state is unavailable or still loading. */
+  threadMarked(channelId: string, rootId: string): boolean | undefined;
   /** Saves an explicit choice; resolves once it is saved and rejects,
    * unchanged, if not. Wakes `subscribeSync` listeners. */
   follow(channelId: string, rootId: string, following: boolean): Promise<void>;
@@ -3148,6 +3151,18 @@ export function createUnread({
         frontiers[`thread-activity:${rootId}`] ?? -1,
         frontiers[channelId] ?? -1,
         reads.floor(),
+      );
+    },
+    threadMarked(channelId, rootId) {
+      if (closed || !allowed(channelId)) return undefined;
+      // Until read state loads, a thread read before looks never read.
+      const { capability, status } = reads.snapshot();
+      if (capability === "unsupported" || status === "loading")
+        return undefined;
+      const { frontiers } = reads.state();
+      return (
+        frontiers[`thread:${rootId}`] !== undefined ||
+        frontiers[`thread-activity:${rootId}`] !== undefined
       );
     },
     following(channelId, rootId) {

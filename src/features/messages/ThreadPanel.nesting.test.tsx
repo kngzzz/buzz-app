@@ -160,6 +160,7 @@ function setup(messageId = "root") {
       snapshot: () => undefined,
       attention: () => ({ unread: false }),
       threadReadThrough: () => -1,
+      threadMarked: () => undefined,
     },
   } as unknown as RelaySession;
   render(

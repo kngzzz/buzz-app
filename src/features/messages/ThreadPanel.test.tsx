@@ -191,6 +191,7 @@ function messagesHarness(
     listeners: Set<() => void>;
     refresh: ReturnType<typeof vi.fn<() => Promise<void>>>;
     loadMore: ReturnType<typeof vi.fn<() => Promise<void>>>;
+    loadNewer: ReturnType<typeof vi.fn<() => Promise<void>>>;
     retarget: ReturnType<typeof vi.fn<ThreadView["retarget"]>>;
     dispose: ReturnType<typeof vi.fn>;
   })[] = [];
@@ -206,6 +207,8 @@ function messagesHarness(
       },
       refresh: vi.fn(async () => {}),
       loadMore: vi.fn(async () => {}),
+      loadNewer: vi.fn(async () => {}),
+      latest: vi.fn(async () => {}),
       retarget: vi.fn<ThreadView["retarget"]>(async () => "selected"),
       dispose: vi.fn(),
       listeners,
@@ -233,6 +236,7 @@ function messagesHarness(
       subscribe: () => () => {},
       attention: () => ({ unread: false }),
       threadReadThrough: () => -1,
+      threadMarked: () => undefined,
     },
   } as unknown as RelaySession;
   vi.spyOn(document, "hasFocus").mockReturnValue(false);
@@ -1748,7 +1752,7 @@ it("renders replies after the original without a reply-count divider", () => {
   expect(screen.queryByText("1 reply")).not.toBeInTheDocument();
 });
 
-it("keeps older-page loading quiet and retry between root and replies", () => {
+it("keeps older-page loading quiet, retry above the replies and the root above all of them", () => {
   const h = messagesHarness();
   h.snapshot.direction = "older";
   h.snapshot.canLoadMore = true;
@@ -1761,11 +1765,11 @@ it("keeps older-page loading quiet and retry between root and replies", () => {
   h.snapshot.status = "loading";
   h.snapshot.readKind = "older";
   h.render();
-  const root = screen.getByText("root").closest("article");
   const reply = screen.getByText("older reply").closest("article");
-  if (!root || !reply) throw new Error("Missing root or older reply");
+  if (!reply) throw new Error("Missing older reply");
   expect(within(section).queryByText("Loading older replies…")).toBeNull();
-  expect(root).toBeVisible();
+  // Older replies still load above, so the root would be pushed away.
+  expect(within(section).queryByText("root")).toBeNull();
   expect(reply).toBeVisible();
   expect(within(section).queryByText("Loading thread…")).toBeNull();
 
@@ -1775,9 +1779,6 @@ it("keeps older-page loading quiet and retry between root and replies", () => {
   const alert = within(section).getByRole("alert");
   expect(alert).toHaveTextContent("offline");
   expect(
-    root.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
     alert.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   fireEvent.click(within(section).getByRole("button", { name: "Try again" }));
@@ -1786,8 +1787,14 @@ it("keeps older-page loading quiet and retry between root and replies", () => {
 
   h.snapshot.status = "ready";
   h.snapshot.error = undefined;
+  h.snapshot.canLoadMore = false;
   h.render();
   expect(within(section).queryByText("Loading older replies…")).toBeNull();
+  const root = screen.getByText("root").closest("article");
+  if (!root) throw new Error("Missing root once every older reply loaded");
+  expect(
+    root.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 it("keeps retained-range repair quiet and retry after the replies", () => {
   const h = messagesHarness();

@@ -2139,6 +2139,7 @@ it("a hidden retained thread tab's rows re-render for new panels, not channel-li
       subscribe: () => () => {},
       attention: () => ({ unread: false }),
       threadReadThrough: () => -1,
+      threadMarked: () => undefined,
     },
   } as unknown as RelaySession;
   let available: RegisteredPanel[] = [];

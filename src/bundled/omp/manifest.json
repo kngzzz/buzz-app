@@ -1,0 +1,22 @@
+{
+  "id": "buzz.omp",
+  "name": "OMP",
+  "apiVersion": 1,
+  "description": "Run local OMP agents in Buzz.",
+  "discovery": {
+    "category": "agents",
+    "tags": ["code", "coding-agents"]
+  },
+  "host": {
+    "processes": [
+      {
+        "id": "omp",
+        "agentEnv": true,
+        "program": "omp",
+        "args": ["--mode", "acp"]
+      }
+    ],
+    "mcp": true,
+    "files": true
+  }
+}

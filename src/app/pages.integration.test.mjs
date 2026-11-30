@@ -135,6 +135,8 @@ test("the app runtime exposes ready bundled pages and removes them on disable", 
         ![
           "com.squareup.docs",
           "buzz.pi",
+          "buzz.omp",
+          "buzz.hermes",
           "buzz.usage",
           "buzz.reminders",
           "buzz.workflows",

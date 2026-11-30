@@ -312,7 +312,7 @@ export class AcpSession {
     }
     // `undefined` from the hook means no run is active: keep it.
     const { steering } = this.acp.hooks;
-    const runId = steering ? steering.runId(update) : null;
+    const runId = steering?.runId ? steering.runId(update) : null;
     if (runId !== null) {
       this.runId = runId;
       if (runId) {
@@ -367,13 +367,19 @@ export class AcpSession {
     try {
       await prior;
       if (!live()) return;
-      const runId =
-        this.runId ??
-        (this.prompting
-          ? await new Promise<string | undefined>((resolve) =>
-              this.runWaiters.push(resolve),
-            )
-          : undefined);
+      // A harness whose turns have no id is asked while a prompt is in
+      // flight, and says itself whether a turn took the steer.
+      const unnamed = this.acp.hooks.steering?.runId === undefined;
+      const runId = unnamed
+        ? this.prompting
+          ? ""
+          : undefined
+        : (this.runId ??
+          (this.prompting
+            ? await new Promise<string | undefined>((resolve) =>
+                this.runWaiters.push(resolve),
+              )
+            : undefined));
       const said = activity.refresh
         ? steerPrompt(await activity.refresh())
         : text;
@@ -383,7 +389,7 @@ export class AcpSession {
         return;
       }
       const { steering } = this.acp.hooks;
-      if (runId && steering) {
+      if (runId !== undefined && (runId || unnamed) && steering) {
         try {
           activity.accepted?.();
           // A steer reply acknowledges queueing, not model consumption. Until

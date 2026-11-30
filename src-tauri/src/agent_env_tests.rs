@@ -603,6 +603,8 @@ fn bundled_harnesses_declare_exactly_their_agent_processes() {
         ("buzz.claude-code", "claude-sh"),
         ("buzz.codex", "codex-sh"),
         ("buzz.goose", "goose"),
+        ("buzz.hermes", "hermes"),
+        ("buzz.omp", "omp"),
         ("buzz.pi", "node"),
         ("buzz.pi", "pi-sh"),
     ]

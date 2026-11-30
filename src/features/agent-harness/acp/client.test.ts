@@ -268,6 +268,13 @@ describe("starting a harness", () => {
     }
   });
 
+  it("starts a harness whose hooks say it takes HTTP MCP without advertising it", async () => {
+    const harness = fakeHarness({ capabilities: {} });
+    const acp = await start(harness, {}, { ...HOOKS, httpMcp: "unadvertised" });
+    expect(acp.running).toBe(true);
+    await acp.stop();
+  });
+
   it("still fails a start at its time limit when the harness never exits, and gives the caller the harness", async () => {
     vi.useFakeTimers();
     const harness = fakeHarness({
@@ -471,6 +478,39 @@ describe("a session with a steering hook", () => {
     await flush();
     expect(harness.turns.map((turn) => turn.text)).toEqual(["first", "second"]);
     expect(harness.turns[1]?.steered).toEqual(["third"]);
+    harness.turns[1]?.finish();
+    await expect(Promise.all([first, second, third])).resolves.toHaveLength(3);
+  });
+  it("steers into a running turn that has no id, and runs a refused steer as the next turn", async () => {
+    let refuse = false;
+    const harness = fakeHarness({ hold: true });
+    const hooks: AcpHooks = {
+      ...HOOKS,
+      steering: {
+        steer: async (acp, sessionId, _runId, text) => {
+          if (refuse) throw new Error("No turn took it");
+          await acp.request("steer", {
+            sessionId,
+            runId: `run-${harness.turns.length}`,
+            text,
+          });
+        },
+      },
+    };
+    const acp = await start(harness, {}, hooks);
+    const session = await acp.open({ cwd: "/work", systemPrompt: "" });
+    const first = session.send("first");
+    await flush();
+    const second = session.send("second");
+    await flush();
+    expect(harness.turns[0]?.steered).toEqual(["second"]);
+    refuse = true;
+    const third = session.send("third");
+    await flush();
+    expect(harness.turns).toHaveLength(1);
+    harness.turns[0]?.finish();
+    await flush();
+    expect(harness.turns.map((turn) => turn.text)).toEqual(["first", "third"]);
     harness.turns[1]?.finish();
     await expect(Promise.all([first, second, third])).resolves.toHaveLength(3);
   });

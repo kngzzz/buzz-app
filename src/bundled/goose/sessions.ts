@@ -24,6 +24,25 @@ export {
   type SessionStore,
 } from "../../features/agent-harness/acp/agent-sessions";
 
+/** The harness a runtime's agents run on: goose, or another one on the
+ * shared ACP client that starts as goose does. */
+export type Harness = Readonly<{
+  /** Keys what Buzz saves about its sessions. */
+  id: string;
+  /** Names it in errors. */
+  label: string;
+  start: typeof GooseProcess.start;
+  /** Its MCP client initializes a session's Buzz tool server more than
+   * once, so each server takes a shared session. That gives up the
+   * protection against a token replayed from disk, which goose keeps. */
+  sharedToolSession?: boolean;
+}>;
+export const GOOSE_HARNESS: Harness = {
+  id: "goose",
+  label: "goose",
+  start: GooseProcess.start,
+};
+
 /** The `goose-acp` one agent's sessions open in, started in the home folder
  * when a session first needs it, and again after it exits. Its own process,
  * so its environment carries only this agent's Buzz credential. */
@@ -44,6 +63,8 @@ export class AgentProcess {
       | undefined = () => undefined,
     /** The context size, in tokens, its sessions compact at. */
     private readonly compactAt: () => number | undefined = () => undefined,
+    /** Starts the harness; goose's own start unless another is given. */
+    private readonly start: Harness["start"] = GooseProcess.start,
   ) {}
 
   /** The running process. One that failed to start is started again on the
@@ -75,7 +96,7 @@ export class AgentProcess {
           this.protection &&
           (await nativeProtectionBridge(this.serve, this.protection));
         try {
-          const goose = await GooseProcess.start(
+          const goose = await this.start(
             (id, options) =>
               this.protection
                 ? this.protection.spawn(options ?? {})
@@ -162,12 +183,13 @@ type Start = {
   process?: GooseProcess;
 };
 
-export type SessionsOptions = Omit<AcpSessionsOptions, "label">;
+export type SessionsOptions = Omit<AcpSessionsOptions, "label"> &
+  Readonly<{ label?: string }>;
 
 /** An agent's sessions, in its own process. */
 export class AgentSessions extends AcpAgentSessions {
   constructor(options: SessionsOptions) {
-    super({ ...options, label: "goose" });
+    super({ ...options, label: options.label ?? "goose" });
   }
 }
 

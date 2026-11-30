@@ -40,6 +40,10 @@ import gooseManifest from "./goose/manifest.json";
 import * as goose from "./goose";
 import piManifest from "./pi/manifest.json";
 import * as pi from "./pi";
+import ompManifest from "./omp/manifest.json";
+import * as omp from "./omp";
+import hermesManifest from "./hermes/manifest.json";
+import * as hermes from "./hermes";
 import channelsManifest from "./channels/manifest.json";
 import githubManifest from "./github/manifest.json";
 import * as channels from "./channels";
@@ -242,6 +246,16 @@ export const bundledPlugins: readonly BundledPlugin[] = [
   {
     manifest: { ...piManifest, apiVersion: 1 },
     module: pi,
+    enabledByDefault: false,
+  },
+  {
+    manifest: { ...ompManifest, apiVersion: 1 },
+    module: omp,
+    enabledByDefault: false,
+  },
+  {
+    manifest: { ...hermesManifest, apiVersion: 1 },
+    module: hermes,
     enabledByDefault: false,
   },
   {

@@ -1,0 +1,22 @@
+{
+  "id": "buzz.hermes",
+  "name": "Hermes",
+  "apiVersion": 1,
+  "description": "Run local Hermes agents in Buzz.",
+  "discovery": {
+    "category": "agents",
+    "tags": ["code", "coding-agents"]
+  },
+  "host": {
+    "processes": [
+      {
+        "id": "hermes",
+        "agentEnv": true,
+        "program": "hermes",
+        "args": ["acp"]
+      }
+    ],
+    "mcp": true,
+    "files": true
+  }
+}

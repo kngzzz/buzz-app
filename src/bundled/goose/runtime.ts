@@ -127,7 +127,7 @@ import {
 import {
   type ActivityReceipt,
   type Choice,
-  GooseProcess,
+  type GooseProcess,
   REQUEST_TIMEOUT_MS,
   type ServeMcp,
   type Settled,
@@ -139,6 +139,8 @@ import {
   absolute,
   AgentProcess,
   AgentSessions,
+  GOOSE_HARNESS,
+  type Harness,
   localSessions,
 } from "./sessions";
 
@@ -303,6 +305,9 @@ export class GooseRuntime {
     private readonly conversationReads?: (
       key: AgentKey,
     ) => AgentReads | undefined,
+    /** What its agents run on: goose, unless a plugin for another ACP
+     * harness gives its own. */
+    private readonly harness: Harness = GOOSE_HARNESS,
   ) {
     // Once found, agents on Recommended take it up.
     this.unfollow = recommended?.subscribe(() => this.sync(this.synced));
@@ -332,13 +337,13 @@ export class GooseRuntime {
   withWakes(agent: AgentKey, sessions: readonly SessionUsage[]) {
     return withWakes(
       sessions,
-      standaloneSessions(this.agentStore, "goose", agent).list(),
+      standaloneSessions(this.agentStore, this.harness.id, agent).list(),
     );
   }
 
   /** What each of the agent's sessions started with. */
   prompts(agent: AgentKey) {
-    return sessionPrompts(this.agentStore, "goose", agent);
+    return sessionPrompts(this.agentStore, this.harness.id, agent);
   }
   /** Fallback notices, by the turn whose prompt was marked with each, kept
    * only while the app runs: a reload, or goose compacting the prompt away,
@@ -399,7 +404,9 @@ export class GooseRuntime {
   private get serve(): ServeMcp {
     const serve = this.host.serveMcp?.bind(this.host);
     if (!serve) throw new Error("goose agents run only in the desktop app");
-    return serve;
+    return this.harness.sharedToolSession
+      ? (handler) => serve(handler, { sharedSession: true })
+      : serve;
   }
 
   /** Brings the runtime in line with this type's agents: changed settings
@@ -530,9 +537,16 @@ export class GooseRuntime {
   /** The agent's saved conversations, most recently used first. Removing an
    * agent keeps them. */
   conversations(agent: AgentKey) {
-    return localSessions(this.storage, agent)
+    return this.saved(agent)
       .list()
       .map(([key, { at, sessions = [] }]) => ({ key, at, sessions }));
+  }
+  private saved(agent: AgentKey) {
+    return localSessions(
+      this.storage,
+      agent,
+      `buzz.${this.harness.id}.sessions.v1`,
+    );
   }
   /** The community's current name and kind for a channel, if it lists it. */
   channelLabel(agent: AgentKey, channelId: string) {
@@ -1250,10 +1264,14 @@ export class GooseRuntime {
         turn.signal,
       )
       .catch((error: unknown) =>
-        message(error) === STOPPED
+        message(error) === `${this.harness.label} ${STOPPED}`
           ? { ok: true, undelivered: true }
-          : message(error) === LATE
-            ? { ok: false, error: LATE, undelivered: true }
+          : message(error) === `${this.harness.label} ${LATE}`
+            ? {
+                ok: false,
+                error: `${this.harness.label} ${LATE}`,
+                undelivered: true,
+              }
             : { ok: false, error: message(error) },
       );
   }
@@ -1385,7 +1403,7 @@ export class GooseRuntime {
               : signal,
           ),
         start: async (env, onProcess) =>
-          GooseProcess.start(desktop.spawn, {
+          this.harness.start(desktop.spawn, {
             cwd: await workspace(),
             env,
             // Its Buzz tools' server counts in the pool sessions share.
@@ -1439,10 +1457,11 @@ export class GooseRuntime {
           // A one-off turn's, as an ordinary one's is: its key is kept only
           // while Usage is on.
           if (!held)
-            void standaloneSessions(this.agentStore, "goose", agent).add(
-              id,
-              this.usageOn() ? key : undefined,
-            );
+            void standaloneSessions(
+              this.agentStore,
+              this.harness.id,
+              agent,
+            ).add(id, this.usageOn() ? key : undefined);
         },
         outlives: (retirement, exited) => {
           // Before the turn ends: by then, one whose process exited is
@@ -1729,6 +1748,7 @@ export class GooseRuntime {
         undefined,
         () => entry.handle,
         () => compactAt(entry.config.compactAt),
+        this.harness.start,
       ),
       tools: undefined as unknown as ToolServer,
       retiring: new Set(),
@@ -1840,6 +1860,7 @@ export class GooseRuntime {
         protection,
         () => entry.handle,
         () => compactAt(entry.config.compactAt),
+        this.harness.start,
       );
       const worker = entry.worker;
       const { stopping } = entry;
@@ -1851,10 +1872,11 @@ export class GooseRuntime {
         : worker.get(drained);
     };
     entry.sessions = new AgentSessions({
+      label: this.harness.label,
       resolveDirectory: (path) => this.desktop.resolveDirectory(path),
       tools,
       process: { get },
-      store: localSessions(this.storage, agent),
+      store: this.saved(agent),
       started: (session, text, title, conversation, wake) => {
         void this.prompts(agent).save(session, [{ label: "", text }], {
           at: Date.now(),
@@ -1864,7 +1886,7 @@ export class GooseRuntime {
         // Kept apart from the saved prompts, which drop old sessions; its
         // key is kept only while Usage is on.
         if (wake)
-          void standaloneSessions(this.agentStore, "goose", agent).add(
+          void standaloneSessions(this.agentStore, this.harness.id, agent).add(
             session,
             this.usageOn() ? wake : undefined,
           );
@@ -1981,11 +2003,11 @@ const COMMUNITY_FORWARDING_UNSUPPORTED =
   "Goose cannot use the agent gateway with Community session scope. Choose Thread or Channel scope.";
 const NOT_COMPACTED =
   "Couldn't compact: this conversation's session ran through the agent gateway, which this agent's turns don't use now.";
-/** goose's error for held work it never ran. */
-const STOPPED = "goose was stopped";
+/** The harness's error for held work it never ran, after its label. */
+const STOPPED = "was stopped";
 /** The most fallback notices an agent keeps, the oldest dropped first. */
 const NOTICE_LIMIT = 100;
-const LATE = "goose did not start in time";
+const LATE = "did not start in time";
 const NOT_RETIRED =
   "goose didn't stop after a forwarded turn; the agent retires once it has.";
 /** A forwarded turn the agent owns, until its retirement is confirmed. */

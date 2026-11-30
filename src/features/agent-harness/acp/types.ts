@@ -125,8 +125,10 @@ export type AcpHooks = Readonly<{
    * mid-turn runs as the next turn. */
   steering?: Readonly<{
     /** The running turn's id from an update: undefined when none runs,
-     * null when the update says nothing about it. */
-    runId(update: Record<string, unknown>): string | undefined | null;
+     * null when the update says nothing about it. A harness whose turns
+     * have no id leaves it out: a steer then names the turn `""`, and
+     * `steer` throws when no turn took it. */
+    runId?(update: Record<string, unknown>): string | undefined | null;
     steer(
       process: AcpProcess,
       sessionId: string,
@@ -146,6 +148,10 @@ export type AcpHooks = Readonly<{
     },
     want: Choice,
   ): Promise<void>;
+  /** Whether the harness must advertise `mcpCapabilities.http` to be given
+   * the Buzz tools (the default), or takes an HTTP MCP server in
+   * `session/new` without saying so. */
+  httpMcp?: "advertised" | "unadvertised";
   /** Whether `session/close` is sent: always, or only when
    * `sessionCapabilities.close` is advertised (the default). */
   closeSession?: "always" | "advertised";

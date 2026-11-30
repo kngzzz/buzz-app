@@ -89,6 +89,8 @@ const OWN_ENV_TYPES = new Set([
   "buzz.codex",
   "buzz.goose",
   "buzz.pi",
+  "buzz.omp",
+  "buzz.hermes",
 ]);
 import styles from "./AgentsPage.module.css";
 import { PackedAgentAvatar } from "./PackedAgentAvatar";

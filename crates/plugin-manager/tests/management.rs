@@ -1424,6 +1424,8 @@ fn bundled_defaults_preserve_saved_choices_and_only_channels_is_required() {
             id,
             "com.squareup.docs"
                 | "buzz.pi"
+                | "buzz.omp"
+                | "buzz.hermes"
                 | "buzz.usage"
                 | "buzz.reminders"
                 | "buzz.workflows"

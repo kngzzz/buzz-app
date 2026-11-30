@@ -178,12 +178,16 @@ if that desktop app is up and running.
   who or what it runs as, such as the signed-in account or the provider.
   Claude and Codex can be signed out from their row's configuration; that
   also signs out the `claude` or `codex` command on this computer.
+  OMP and Hermes are plugins to turn on in **Settings → Plugins**. They run
+  the `omp` or `hermes` command already installed on this computer, on the
+  providers and keys set up with that command. They have no **Activity** tab.
 - **An agent's page** has its identity and instructions, settings, **Memory**,
   **Activity** (its past sessions) and plugin tabs such as **Attention**.
   Local Claude and Codex transcripts can open on recent activity. Choose
   **Load earlier activity** to see more history.
 - **Settings → Agent details → Environment variables** sets variables one local
-  Claude Code, Codex, Goose or Pi agent starts with, such as API keys. They're
+  Claude Code, Codex, Goose, Pi, OMP or Hermes agent starts with, such as API
+  keys. They're
   kept in the OS credential store on this computer, never synced, and values
   aren't shown again after saving. Protected agents don't get them, and a
   harness's own variables win, except that a saved `ANTHROPIC_API_KEY` wins over

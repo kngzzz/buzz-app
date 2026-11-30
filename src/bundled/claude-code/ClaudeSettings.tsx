@@ -22,6 +22,8 @@ type Credentials = Readonly<{
   own: boolean;
   /** Whether a key is saved; security reviews always use it. */
   key: boolean;
+  /** Who or what the person's own setup runs as, ending "Claude …". */
+  account?: string;
 }>;
 
 /** Credentials are independent of the installed Claude version, so a missing
@@ -44,6 +46,7 @@ export function ClaudeSettings({
 }) {
   const [configured, setConfigured] = useState<boolean>();
   const [own, setOwn] = useState<Credentials["own"]>();
+  const [account, setAccount] = useState<Credentials["account"]>();
   const [checking, setChecking] = useState(true);
   const [readError, setReadError] = useState("");
   const request = useRef(0);
@@ -78,6 +81,7 @@ export function ClaudeSettings({
       if (request.current === current) {
         setConfigured(credentials.key);
         setOwn(credentials.own);
+        setAccount(credentials.account);
       }
       return credentials;
     } catch (error) {
@@ -160,6 +164,11 @@ export function ClaudeSettings({
         }
       />
       <div className="mt-section-gap grid gap-section-gap">
+        {own && account && (
+          <SettingsGroup>
+            <PreferenceRow title="Account" subtitle={`Claude ${account}.`} />
+          </SettingsGroup>
+        )}
         <LoadingRegion
           pending={checking}
           label="Checking for a saved key…"

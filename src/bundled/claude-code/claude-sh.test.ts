@@ -477,3 +477,23 @@ it("reports whether the env sets Claude's custom headers, never their value", as
     stdout: "unset\n",
   });
 });
+
+it("reports the endpoint's host and whether an OAuth token is set, never a value", async () => {
+  const { home } = await disk([]);
+  const check = (env: Record<string, string>) =>
+    run("bash", ["-c", script, "claude.sh", "provider"], {
+      env: { PATH: process.env.PATH ?? "", HOME: home, ...env },
+    }) as Promise<{ stdout: string; stderr: string }>;
+  await expect(check({})).resolves.toEqual({ stdout: "", stderr: "" });
+  // Credentials in the URL, its port, path and query stay out.
+  await expect(
+    check({
+      ANTHROPIC_BASE_URL: "https://user:pw@gateway.example:8443/v1?key=secret",
+      ANTHROPIC_AUTH_TOKEN: "secret-token",
+      CLAUDE_CODE_OAUTH_TOKEN: "secret-oauth",
+    }),
+  ).resolves.toEqual({
+    stdout: "base-url gateway.example\noauth-token\n",
+    stderr: "",
+  });
+});

@@ -891,9 +891,9 @@ export function createTabs({
           : status?.state === "signed-out" && setup.auth.signIn
             ? ({ step: "sign-in", label: "Sign in" } as const)
             : undefined;
-    // Looks again for a setup made with the Claude CLI meanwhile.
-    const refreshing =
-      keyEntry && status?.state === "signed-out" && !state.running;
+    // Looks again for a setup made with the Claude CLI meanwhile, beside a
+    // sign-in as beside a key.
+    const refreshing = status?.state === "signed-out" && !state.running;
     const done = useRef<HTMLButtonElement>(null);
     const refreshFocused = useRef(false);
     // Finding a setup removes Refresh, which WebKit leaves focus outside the

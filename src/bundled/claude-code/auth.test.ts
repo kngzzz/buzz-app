@@ -54,13 +54,29 @@ function store(saved = true) {
 }
 beforeEach(() => void store());
 
-/** A host whose `claude.sh review` prints a review folder, and whose
+/** A host whose `claude.sh review` prints a review folder, whose
  * `claude auth status` reports `own`, the person's own setup (signed out
- * unless set); every start but that check is recorded. */
-function host(own: Record<string, unknown> = { loggedIn: false }) {
+ * unless set), and whose `claude.sh provider` prints `inherited`, what the
+ * environment sets; every start but those two checks is recorded. */
+function host(
+  own: Record<string, unknown> = { loggedIn: false },
+  inherited = "",
+) {
   const started: { id: string; options: HostProcessOptions | undefined }[] = [];
   const status = { own, asked: 0 };
   const spawn: Spawn = async (id, options) => {
+    if (id === "provider") {
+      // As the status check is asked, and never with the key.
+      expect(options).toMatchObject({ env: ENV });
+      expect(options).not.toHaveProperty("secrets");
+      options?.onStdout?.(inherited);
+      return {
+        write: async () => undefined,
+        end: async () => undefined,
+        kill: async () => undefined,
+        exited: Promise.resolve(0),
+      };
+    }
     if (id === "claude" && options?.args?.join(" ") === "auth status --json") {
       status.asked++;
       // As every Claude starts, and never with the key.
@@ -355,8 +371,9 @@ const SIGNED_IN = {
 it("runs turns with the person's own Claude setup, without the key, even with one saved", async () => {
   const { spawn, started } = host(SIGNED_IN);
   const auth = new ClaudeAuth(spawn);
-  // Ready, without naming the setup.
-  await expect(auth.check()).resolves.toEqual({});
+  await expect(auth.check()).resolves.toEqual({
+    account: "runs on Google Vertex AI",
+  });
   expect(auth.usesOwnSetup).toBe(true);
   const authorized = auth.authorize(spawn, true);
   for (const id of ["claude", "claude-protected-arm64"])
@@ -375,10 +392,41 @@ it("needs no key while the person's own setup works", async () => {
     apiProvider: "bedrock",
   });
   const auth = new ClaudeAuth(spawn);
-  await expect(auth.check()).resolves.toEqual({});
+  await expect(auth.check()).resolves.toEqual({
+    account: "runs on Amazon Bedrock",
+  });
   await auth.authorize(spawn, true)("claude", { env: ENV });
   expect(started).toEqual([{ id: "claude", options: { env: ENV } }]);
   expect(state.asked).toBe(0);
+});
+
+it("says who a sign-in is, and never calls an endpoint the environment sets signed in", async () => {
+  const subscription = {
+    loggedIn: true,
+    authMethod: "claude.ai",
+    apiProvider: "firstParty",
+    email: "ada@example.com",
+  };
+  await expect(
+    new ClaudeAuth(host(subscription).spawn).check(),
+  ).resolves.toEqual({
+    account: "signed in as ada@example.com via Claude subscription",
+  });
+  // Claude reports a first-party sign-in beside the override; turns go to
+  // the endpoint. Only its host is shown.
+  const token = {
+    loggedIn: true,
+    authMethod: "oauth_token",
+    apiProvider: "firstParty",
+  };
+  await expect(
+    new ClaudeAuth(host(token, "base-url gateway.example\n").spawn).check(),
+  ).resolves.toEqual({
+    account: "runs on gateway.example (set by ANTHROPIC_BASE_URL)",
+  });
+  await expect(
+    new ClaudeAuth(host(token, "oauth-token\n").spawn).check(),
+  ).resolves.toEqual({ account: "uses the token in CLAUDE_CODE_OAUTH_TOKEN" });
 });
 
 it("still gives security reviews the key, in their own folder", async () => {
@@ -435,8 +483,9 @@ it("asks for the person's own setup once until checked, and tells listeners when
   await auth.check();
   expect(told).not.toHaveBeenCalled();
   status.own = SIGNED_IN;
-  // Ready, without naming the setup.
-  await expect(auth.check()).resolves.toEqual({});
+  await expect(auth.check()).resolves.toEqual({
+    account: "runs on Google Vertex AI",
+  });
   expect(told).toHaveBeenCalledOnce();
   status.own = { loggedIn: false };
   await expect(auth.check()).resolves.toEqual({});

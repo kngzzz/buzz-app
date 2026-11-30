@@ -10,6 +10,9 @@
 #                                    prints it
 #   inherited-headers                prints whether the app's environment sets
 #                                    Claude's custom headers, never their value
+#   provider                         prints the host the app's environment
+#                                    sends Claude to and whether it sets an
+#                                    OAuth token, never a value
 set -eu
 
 # Shared by every Buzz build on this computer, so there is one download.
@@ -148,6 +151,23 @@ inherited-headers)
   # Claude's settings don't report its process env, and a flag setting
   # replaces this for good, so Buzz checks for it here: presence only.
   if [ -n "${ANTHROPIC_CUSTOM_HEADERS:-}" ]; then echo set; else echo unset; fi
+  ;;
+provider)
+  # `claude auth status` reports a first-party sign-in even when the process
+  # env sends Claude to another endpoint, so Buzz checks for one here: the
+  # endpoint's host alone, without its path or any credentials in the URL.
+  url="${ANTHROPIC_BASE_URL:-}"
+  if [ -n "$url" ]; then
+    host="${url#*://}"
+    host="${host%%[/?#]*}"
+    host="${host##*@}"
+    case "$host" in
+    \[*) host="${host%%]*}]" ;;
+    *) host="${host%%:*}" ;;
+    esac
+    printf 'base-url %s\n' "$host"
+  fi
+  [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || echo oauth-token
   ;;
 *)
   echo "Unknown command: $command" >&2

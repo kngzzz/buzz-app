@@ -10,7 +10,13 @@
 // names and shapes when changing it. The optional ClaudeAuth.Settings surface
 // belongs to this authentication method; other implementations may omit it.
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ClaudeSettings, type ClaudeConnection } from "./ClaudeSettings";
 import { ApiKeyForm } from "../../features/settings/ApiKeyForm";
 import inlineStyles from "../../shared/InlineReference.module.css";
@@ -23,7 +29,7 @@ const NO_KEY =
   "Claude needs an Anthropic API key. Add one in Settings → Claude.";
 /** What setup says while Claude has no working setup: either way works. */
 export const CONNECT =
-  "Buzz can help you configure your Claude setup with an API key, or use the Claude CLI to configure your own connection and refresh Buzz.";
+  "Sign in with your Claude account, or give Buzz an Anthropic API key. A setup made with the Claude CLI works too: refresh Buzz after making one.";
 /** What setup says first: the key is one for all of Claude, not per agent. */
 export const KEY_ONCE = `${CONNECT} Create a key at console.anthropic.com and paste it below.`;
 const REJECTED_KEY =
@@ -59,16 +65,99 @@ async function output(spawn: Spawn, id: string) {
 
 /** How long `claude auth status` may take; it reads only local settings. */
 const STATUS_TIMEOUT_MS = 15_000;
+/** `account` says who or what Claude runs as, to end "Claude …": "signed in
+ * as ada@example.com via Claude subscription", "runs on gateway.example". */
 type Connection = Readonly<{ account?: string }>;
+/** The person's own setup as `claude auth status` reported it. */
+type Own = Readonly<{ status: Readonly<Record<string, unknown>> }>;
+
+/** What the environment Claude starts with sets, from `claude.sh`'s
+ * `provider` step: names and a host, never a credential. */
+type Inherited = Readonly<{
+  /** The host of `ANTHROPIC_BASE_URL`. */
+  host?: string;
+  /** Whether `CLAUDE_CODE_OAUTH_TOKEN` is set. */
+  oauthToken: boolean;
+}>;
+
+/** The endpoint and token the app's environment sets, asked as
+ * `claude auth status` is; nothing when the check fails. The device's
+ * variables are not asked: Buzz refuses an endpoint among them. */
+async function inherited(spawn: Spawn): Promise<Inherited> {
+  let stdout = "";
+  try {
+    const check = await spawn("provider", {
+      env: ENV,
+      onStdout: (text) => {
+        stdout += text;
+      },
+    });
+    const timer = setTimeout(() => void check.kill(), STATUS_TIMEOUT_MS);
+    const code = await check.exited;
+    clearTimeout(timer);
+    if (code !== 0) return { oauthToken: false };
+  } catch {
+    return { oauthToken: false };
+  }
+  const lines = stdout.split("\n").map((line) => line.trim());
+  const host = lines
+    .find((line) => line.startsWith("base-url "))
+    ?.slice("base-url ".length);
+  return {
+    ...(host && { host }),
+    oauthToken: lines.includes("oauth-token"),
+  };
+}
+
+/** Anthropic's own endpoint, which is no override when named outright. */
+const ANTHROPIC_HOST = "api.anthropic.com";
+/** How `claude auth status` names where a signed-in account came from. */
+const METHODS: Readonly<Record<string, string>> = {
+  "claude.ai": "Claude subscription",
+  console: "Anthropic Console",
+};
+/** The cloud providers `claude auth status` reports as `apiProvider`. */
+const PROVIDERS: Readonly<Record<string, string>> = {
+  bedrock: "Amazon Bedrock",
+  vertex: "Google Vertex AI",
+  foundry: "Microsoft Foundry",
+};
+
+/** Who or what a working Claude setup runs as. An endpoint the environment
+ * sets comes first: Claude reports its own sign-in beside one, but turns go
+ * to that endpoint, so it is never called signed in. */
+export function describeConnection(
+  status: Readonly<Record<string, unknown>>,
+  env: Inherited,
+): string | undefined {
+  const text = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : undefined;
+  if (env.host && env.host !== ANTHROPIC_HOST)
+    return `runs on ${env.host} (set by ANTHROPIC_BASE_URL)`;
+  const provider = text(status.apiProvider);
+  if (provider && provider !== "firstParty")
+    return `runs on ${PROVIDERS[provider] ?? provider}`;
+  const method = text(status.authMethod);
+  const email = text(status.email);
+  if (email)
+    return `signed in as ${email}${method ? ` via ${METHODS[method] ?? method}` : ""}`;
+  if (method === "oauth_token")
+    return env.oauthToken
+      ? "uses the token in CLAUDE_CODE_OAUTH_TOKEN"
+      : "uses a long-lived Claude token";
+  return method && METHODS[method]
+    ? `signed in via ${METHODS[method]}`
+    : undefined;
+}
 
 /** The person's own Claude setup, which works without Buzz's key: what
  * `claude auth status` finds in `~/.claude`, its settings and the app's
  * environment, asked as every Claude starts (`ENV`) and without the key:
  * found, or undefined when it is signed out; throws when Claude cannot say,
- * such as before Buzz's copy is installed. Which setup it is stays Claude's
- * own, so nothing names it. It reads only local settings, so revoked
+ * such as before Buzz's copy is installed. Which setup it is, `describeConnection`
+ * says. It reads only local settings, so revoked
  * credentials still count until a turn fails. */
-async function ownConnection(spawn: Spawn): Promise<Connection | undefined> {
+async function ownConnection(spawn: Spawn): Promise<Own | undefined> {
   let stdout = "";
   const process = await spawn("claude", {
     args: ["auth", "status", "--json"],
@@ -85,10 +174,10 @@ async function ownConnection(spawn: Spawn): Promise<Connection | undefined> {
     clearTimeout(timer);
   }
   // Signed out exits 1, still with its JSON.
-  const status = JSON.parse(stdout) as { loggedIn?: unknown } | null;
+  const status = JSON.parse(stdout) as Record<string, unknown> | null;
   if (!status || typeof status !== "object")
     throw new Error("Claude did not report its setup");
-  return status.loggedIn === true ? {} : undefined;
+  return status.loggedIn === true ? { status } : undefined;
 }
 
 /** The native store never returns saved credentials to setup or Settings.
@@ -125,14 +214,17 @@ export class ClaudeAuth {
   /** Which way this build authenticates. */
   readonly id = "buzz-claude-auth:api-key";
   /** What the agent type's row asks for while Claude cannot run. */
-  readonly attentionLabel = "Add Claude API key";
+  readonly attentionLabel = "Sign in to Claude";
   /** Ends "Claude 2.1.0 …" while Claude cannot run. */
-  readonly needs = "needs an Anthropic API key";
-  /** An interactive sign-in setup runs as its step, when there is one. */
-  readonly signIn: ((step: Step) => Promise<void>) | undefined = undefined;
+  readonly needs = "needs a sign-in or an Anthropic API key";
+  /** An interactive sign-in setup runs as its step: Claude's own, which opens
+   * the browser on this computer, waits for it to come back, and keeps the
+   * sign-in in `~/.claude`, where the person's own `claude` finds it too. */
+  readonly signIn: ((step: Step) => Promise<void>) | undefined = (step) =>
+    step("claude", ["auth", "login"], "Sign in");
   private saved: Promise<boolean> | undefined;
   /** The person's own setup, asked once until checked again. */
-  private own: Promise<Connection | undefined> | undefined;
+  private own: Promise<Own | undefined> | undefined;
   /** Whether the last answer found the person's own setup; undefined until
    * one has. */
   private owned: boolean | undefined;
@@ -257,10 +349,20 @@ export class ClaudeAuth {
     this.saved = undefined;
     this.own = undefined;
     const own = await this.settled();
-    if (own) return own;
+    if (own) return this.described(own);
     // Asked together, so the device list adds no wait to the check.
     const [key, device] = await Promise.all([this.has(), deviceSetsKey()]);
     return key || device ? {} : undefined;
+  }
+
+  /** The person's own setup with who or what it runs as, for setup and
+   * Settings to show. Asked only for a check, never as a turn starts: the
+   * environment's endpoint changes what is shown, not whether Claude runs. */
+  private async described(own: Own): Promise<Connection> {
+    const spawn = this.spawn;
+    const account =
+      spawn && describeConnection(own.status, await inherited(spawn));
+    return account ? { account } : {};
   }
 
   /** Whether a protected agent can run, as last sampled: the person's own
@@ -302,7 +404,7 @@ export class ClaudeAuth {
     this.saved = undefined;
     this.own = undefined;
     const [own, key] = await Promise.all([this.settled(), this.has()]);
-    return { own: !!own, key };
+    return { own: !!own, key, ...(own && (await this.described(own))) };
   };
 
   /** Saves `key` for every `claude` started from now on; what to say. A
@@ -455,6 +557,16 @@ export function SignIn({
   /** Keep the form owner alive while its navigated presentation is hidden. */
   render?: ((form: ReactNode) => ReactNode) | undefined;
 }) {
+  const state = useSyncExternalStore(setup.subscribe, setup.snapshot);
+  // The browser has the sign-in now; a key pasted meanwhile would race it.
+  // Settings' own dialog keeps its form, which it owns the life of.
+  if (state.running === "sign-in" && variant !== "dialog")
+    return (
+      <p role="status" className="m-0 text-body-sm text-secondary">
+        Finish signing in in your browser. Buzz carries on when Claude hears
+        back.
+      </p>
+    );
   return (
     <div className="grid gap-3">
       {/* Settings puts the introduction in its shared page header. */}
@@ -483,8 +595,17 @@ export function SignedIn({
   setup: ClaudeSetup;
   onSaved?: (() => void) | undefined;
 }) {
-  // Claude runs as the person set it up; there is no key to replace here.
-  if (setup.auth.usesOwnSetup) return null;
+  // Claude runs as the person set it up; there is no key to replace here,
+  // only who or what it runs as.
+  if (setup.auth.usesOwnSetup) {
+    const status = setup.snapshot().status;
+    const account = status?.state === "ready" ? status.account : undefined;
+    return account ? (
+      <p role="status" className="m-0 text-body-sm text-secondary">
+        Claude {account}.
+      </p>
+    ) : null;
+  }
   return (
     <div className="grid gap-2">
       <p className="m-0 text-body-sm text-subtle">

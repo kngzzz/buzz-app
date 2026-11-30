@@ -718,7 +718,7 @@ it("saves a replacement with Enter after composition ends", async () => {
   expect(input).toHaveAttribute("readonly");
 });
 
-it("asks for no key over the person's own setup, and never names it", async () => {
+it("asks for no key over the person's own setup, and says what it runs on", async () => {
   native.saved = false;
   own.status = { loggedIn: true, apiProvider: "vertex" };
   fixture();
@@ -727,7 +727,7 @@ it("asks for no key over the person's own setup, and never names it", async () =
     screen.getByText("Manage Claude’s credentials on this computer."),
   ).toBeVisible();
   expect(screen.queryByText(CONNECT)).toBeNull();
-  expect(screen.queryByText(/Vertex/)).toBeNull();
+  expect(screen.getByText("Claude runs on Google Vertex AI.")).toBeVisible();
   await connectKey();
   const dialog = screen.getByRole("dialog", { name: "Connect Claude" });
   expect(dialog).toHaveAccessibleDescription(
@@ -774,6 +774,6 @@ it("refreshes to find a setup made with the Claude CLI, closing key entry", asyn
   await user.click(within(dialog).getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.queryByText(CONNECT)).toBeNull();
-  expect(screen.queryByText(/Bedrock/)).toBeNull();
+  expect(screen.getByText("Claude runs on Amazon Bedrock.")).toBeVisible();
   expect(setup.auth.usesOwnSetup).toBe(true);
 });

@@ -174,7 +174,10 @@ if that desktop app is up and running.
 - **Create one** from **Agents → New agent**: pick a harness, a model and
   optionally instructions. A remote harness such as Builderlab needs no setup
   on this computer. Local harnesses need their sign-in or API key in
-  **Settings → Agent setup → Harness defaults**.
+  **Settings → Agent setup → Harness defaults**. Each ready harness there says
+  who or what it runs as, such as the signed-in account or the provider.
+  Claude and Codex can be signed out from their row's configuration; that
+  also signs out the `claude` or `codex` command on this computer.
 - **An agent's page** has its identity and instructions, settings, **Memory**,
   **Activity** (its past sessions) and plugin tabs such as **Attention**.
   Local Claude and Codex transcripts can open on recent activity. Choose

@@ -12,6 +12,7 @@ import type { PluginModule } from "../../plugins/api";
 import { PiLogoIcon } from "../../shared/design-system/icons";
 import { type Config, config, DEFAULT_CONFIG, PiRuntime } from "./runtime";
 import { createTabs } from "./tabs";
+import { PiProvider } from "./setup";
 import { upstreamFor } from "../../features/agents/gateway/route";
 import { readModelSettings } from "../../features/agents/model-settings";
 import { GATEWAY_SEAM, HARNESS } from "./gateway";
@@ -89,10 +90,13 @@ export const apply: PluginModule["apply"] = (ctx) => {
     complete: (model, prompt, signal) =>
       runtime.setup.review(model, prompt, signal),
   });
-  const { ActivityTab, Create, CreateModel, SettingsTab } = createTabs({
-    setup: runtime.setup,
-    runtime,
-  });
+  const provider = new PiProvider(runtime.setup);
+  const { ActivityTab, Create, CreateModel, SettingsTab, ProviderDialogBody } =
+    createTabs({
+      setup: runtime.setup,
+      runtime,
+      provider,
+    });
   const sync = () => {
     const snapshot = agents.snapshot();
     if (snapshot.status === "loading") return;
@@ -162,6 +166,12 @@ export const apply: PluginModule["apply"] = (ctx) => {
       usage: (agent, { since, signal }) =>
         runtime.usage(agent.key, since, signal),
     }),
+    provider: {
+      snapshot: provider.snapshot,
+      subscribe: provider.subscribe,
+      check: provider.check,
+      DialogBody: ProviderDialogBody,
+    },
     sessions: {
       list: (key) => runtime.sessions(key),
       ready: (key, conversation) => runtime.listed(key, conversation),

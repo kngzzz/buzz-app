@@ -358,6 +358,22 @@ it("runs an interactive sign-in, shows its output, and checks again after", asyn
   ]);
 });
 
+it("signs out with Claude's own sign-out, and checks again after", async () => {
+  const { spawn, calls } = scripted({
+    "claude auth logout": { stdout: "Signed out.\n" },
+    "claude --version": { stdout: "2.1.280\n" },
+  });
+  const setup = new ClaudeSetup(spawn, undefined, new ClaudeAuth(spawn));
+  const run = setup.run("sign-out");
+  expect(setup.snapshot().running).toBe("sign-out");
+  await run;
+  const ran = calls.map((call) => call.args.join(" "));
+  expect(ran).toContain("auth logout");
+  expect(ran.lastIndexOf("--version")).toBeGreaterThan(
+    ran.indexOf("auth logout"),
+  );
+});
+
 it("stops a step cancelled before its process was returned", async () => {
   const { spawn: check } = scripted({});
   let resolveSpawn!: (process: HostProcess) => void;

@@ -193,7 +193,7 @@ export class GooseSetup {
           )
             this.defaultsChanged();
           this.checkedDefaults = key;
-          const ready = providers.some(
+          const ready = providers.find(
             (provider) =>
               provider.id === defaults.provider &&
               provider.configured &&
@@ -201,7 +201,9 @@ export class GooseSetup {
           );
           this.update(
             ready
-              ? { readiness: "ready" }
+              ? // goose holds a key or sign-in per provider and names no
+                // account, so the provider is what there is to show.
+                { readiness: "ready", account: `runs on ${ready.name}` }
               : { readiness: "attention", attentionLabel: "Set up Goose" },
           );
         },

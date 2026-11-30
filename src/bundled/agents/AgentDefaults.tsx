@@ -78,6 +78,10 @@ export function AgentDefaults({
   );
 }
 
+/** An account line as the row reads it: "Signed in as ada@example.com". */
+const sentence = (account: string) =>
+  account.charAt(0).toUpperCase() + account.slice(1);
+
 function ProviderDefaults({
   type,
   provider,
@@ -148,6 +152,10 @@ function ProviderDefaults({
             </span>
           ) : state.readiness === "attention" ? (
             state.attentionDescription
+          ) : state.readiness === "ready" && state.account ? (
+            // Who or what it runs as, so a wrong account or endpoint is seen
+            // before an agent runs on it.
+            sentence(state.account)
           ) : undefined
         }
         trailing={(description) => {

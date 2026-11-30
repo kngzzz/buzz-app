@@ -1890,7 +1890,10 @@ it("refreshes to find a setup made with the Claude CLI instead of a key", async 
   own.status = { loggedIn: true, apiProvider: "bedrock" };
   await user.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() =>
-    expect(type.provider?.snapshot()).toEqual({ readiness: "ready" }),
+    expect(type.provider?.snapshot()).toEqual({
+      readiness: "ready",
+      account: "runs on Amazon Bedrock",
+    }),
   );
   // Ready, and saying what the setup it found runs on.
   expect(screen.getByText("Claude runs on Amazon Bedrock.")).toBeVisible();

@@ -20,6 +20,7 @@ import {
 import { ClaudeSettings, type ClaudeConnection } from "./ClaudeSettings";
 import { ApiKeyForm } from "../../features/settings/ApiKeyForm";
 import inlineStyles from "../../shared/InlineReference.module.css";
+import { Button } from "../../shared/design-system/ui/Button";
 import { deviceEnvNames, ownEnvNames } from "../agents/agent-env";
 import { ENV, type Spawn } from "./claude";
 import { PROCESS_LIMIT } from "./sessions";
@@ -67,7 +68,12 @@ async function output(spawn: Spawn, id: string) {
 const STATUS_TIMEOUT_MS = 15_000;
 /** `account` says who or what Claude runs as, to end "Claude …": "signed in
  * as ada@example.com via Claude subscription", "runs on gateway.example". */
-type Connection = Readonly<{ account?: string }>;
+type Connection = Readonly<{
+  account?: string;
+  /** Whether it is a sign-in Claude keeps, which `signOut` removes: not a
+   * token or endpoint from the environment, nor a cloud provider. */
+  signedIn?: true;
+}>;
 /** The person's own setup as `claude auth status` reported it. */
 type Own = Readonly<{ status: Readonly<Record<string, unknown>> }>;
 
@@ -150,6 +156,13 @@ export function describeConnection(
     : undefined;
 }
 
+/** Whether the setup is a sign-in Claude keeps in `~/.claude`, which
+ * `claude auth logout` removes. A token the environment sets is not. */
+export const keepsSignIn = (status: Readonly<Record<string, unknown>>) =>
+  (typeof status.email === "string" && !!status.email.trim()) ||
+  (typeof status.authMethod === "string" &&
+    Object.hasOwn(METHODS, status.authMethod));
+
 /** The person's own Claude setup, which works without Buzz's key: what
  * `claude auth status` finds in `~/.claude`, its settings and the app's
  * environment, asked as every Claude starts (`ENV`) and without the key:
@@ -222,6 +235,10 @@ export class ClaudeAuth {
    * sign-in in `~/.claude`, where the person's own `claude` finds it too. */
   readonly signIn: ((step: Step) => Promise<void>) | undefined = (step) =>
     step("claude", ["auth", "login"], "Sign in");
+  /** Removes that sign-in, as a setup step: Claude's own sign-out, so the
+   * person's own `claude` is signed out with it. */
+  readonly signOut: ((step: Step) => Promise<void>) | undefined = (step) =>
+    step("claude", ["auth", "logout"], "Sign out");
   private saved: Promise<boolean> | undefined;
   /** The person's own setup, asked once until checked again. */
   private own: Promise<Own | undefined> | undefined;
@@ -362,7 +379,10 @@ export class ClaudeAuth {
     const spawn = this.spawn;
     const account =
       spawn && describeConnection(own.status, await inherited(spawn));
-    return account ? { account } : {};
+    return {
+      ...(account && { account }),
+      ...(keepsSignIn(own.status) && { signedIn: true as const }),
+    };
   }
 
   /** Whether a protected agent can run, as last sampled: the person's own
@@ -600,11 +620,19 @@ export function SignedIn({
   if (setup.auth.usesOwnSetup) {
     const status = setup.snapshot().status;
     const account = status?.state === "ready" ? status.account : undefined;
-    return account ? (
-      <p role="status" className="m-0 text-body-sm text-secondary">
-        Claude {account}.
-      </p>
-    ) : null;
+    const signOut =
+      status?.state === "ready" && status.signedIn && setup.auth.signOut;
+    if (!account && !signOut) return null;
+    return (
+      <div className="grid gap-3">
+        {account && (
+          <p role="status" className="m-0 text-body-sm text-secondary">
+            Claude {account}.
+          </p>
+        )}
+        {signOut && <SignOut setup={setup} />}
+      </div>
+    );
   }
   return (
     <div className="grid gap-2">
@@ -612,6 +640,45 @@ export function SignedIn({
         Claude runs with your Anthropic API key.
       </p>
       <KeyForm setup={setup} replace onSaved={onSaved} />
+    </div>
+  );
+}
+
+/** Signs Claude out on this computer. It asks first: the sign-in is shared
+ * with the person's own `claude`, and every Claude agent stops answering. */
+function SignOut({ setup }: { setup: ClaudeSetup }) {
+  const state = useSyncExternalStore(setup.subscribe, setup.snapshot);
+  const [asking, setAsking] = useState(false);
+  if (state.running === "sign-out")
+    return (
+      <p role="status" className="m-0 text-body-sm text-secondary">
+        Signing out…
+      </p>
+    );
+  return asking ? (
+    <div className="grid gap-2">
+      <p className="m-0 text-body-sm text-secondary">
+        This signs Claude out on this computer, the claude command too. Your
+        Claude agents stop answering until you sign in again.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="destructive"
+          onClick={() => {
+            setAsking(false);
+            void setup.run("sign-out");
+          }}
+        >
+          Sign out of Claude
+        </Button>
+        <Button onClick={() => setAsking(false)}>Keep signed in</Button>
+      </div>
+    </div>
+  ) : (
+    <div>
+      <Button disabled={!!state.running} onClick={() => setAsking(true)}>
+        Sign out
+      </Button>
     </div>
   );
 }

@@ -25,6 +25,7 @@ import {
   ClearModelOverrides,
 } from "../../features/agents/AgentSaveButton";
 import { ModelPicker } from "../../features/agents/ModelPicker";
+import { ProviderDialogActions } from "../../features/agents/ProviderDialogActions";
 import {
   ConversationName,
   OpenedConversation,
@@ -62,6 +63,7 @@ import {
 import {
   DEFAULT_THINKING,
   type PiModel,
+  type PiProvider,
   type PiSetup,
   type Provider,
   type Providers,
@@ -94,6 +96,8 @@ const providerIcon = (id: string | undefined) => {
   return Icon && <Icon size={18} aria-hidden="true" />;
 };
 const CONVERSATION_LIMIT = 30;
+/** The choice of an agent that names nothing: what Pi's settings pick. */
+const NO_CHOICE: Choice = { provider: "", model: "" };
 const label = ({ channelId, name, root, community }: Place) =>
   community
     ? "Community session"
@@ -206,8 +210,11 @@ const effortAfter = (
 export function createTabs({
   setup,
   runtime,
+  provider,
 }: Readonly<{
   setup: PiSetup;
+  /** Pi's row in Agent setup, checked again once a key is saved here. */
+  provider?: Pick<PiProvider, "check">;
   runtime: Pick<
     PiRuntime,
     | "places"
@@ -482,6 +489,45 @@ export function createTabs({
           )}
         </div>
       </>
+    );
+  }
+
+  /** Agent setup's dialog: the key of the provider Pi's settings name, and
+   * a test that it answers. Which provider and model those are stays in Pi's
+   * settings. */
+  function ProviderDialogBody({ onClose }: { onClose(): void }) {
+    const [listing, reload] = useRead(() => setup.providers(), "providers");
+    const defaults = listing.value?.defaults;
+    const named =
+      listing.value?.providers.find((item) => item.id === defaults?.provider)
+        ?.name ?? defaults?.provider;
+    return (
+      <div className="grid gap-4">
+        {listing.status === "loading" && !listing.value ? (
+          <p role="status" className="m-0 text-body-sm">
+            Loading Pi's settings…
+          </p>
+        ) : (
+          <p className="m-0 text-body-sm text-secondary">
+            {named
+              ? `Pi's settings choose ${[named, defaults?.model].filter(Boolean).join(" with ")} for agents that name no provider. `
+              : "Pi's settings name no provider. "}
+            Change it with the <code>pi</code> command, or choose a provider and
+            model in each Pi agent's settings.
+          </p>
+        )}
+        <ProviderSetup
+          choice={NO_CHOICE}
+          listing={listing}
+          reload={() => {
+            reload();
+            void provider?.check();
+          }}
+        />
+        <ProviderDialogActions>
+          <Button onClick={onClose}>Done</Button>
+        </ProviderDialogActions>
+      </div>
     );
   }
 
@@ -1055,5 +1101,5 @@ export function createTabs({
     );
   }
 
-  return { ActivityTab, Create, CreateModel, SettingsTab };
+  return { ActivityTab, Create, CreateModel, SettingsTab, ProviderDialogBody };
 }

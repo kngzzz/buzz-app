@@ -91,7 +91,7 @@ import {
   AppServer,
   listModels,
   voiceCatalog,
-  needsSignIn,
+  readAccount,
   type Spawn,
 } from "./rpc";
 import type { CodexRuntime, SavedConversation, SessionView } from "./runtime";
@@ -115,6 +115,10 @@ type Catalog = {
   voices?: string[] | undefined;
   defaultVoice?: string | undefined;
   models: Model[];
+  /** Who or what Codex runs as, to end "Codex …". */
+  account?: string | undefined;
+  /** Whether Codex holds a sign-in, which signing out removes. */
+  signedIn?: boolean | undefined;
 };
 type ProviderDefaults = Readonly<{ model: string; effort: string }>;
 type ProviderState = AgentProviderSnapshot &
@@ -217,7 +221,8 @@ async function catalog(spawn: Spawn, signal: AbortSignal, host?: PreviewHost) {
     signal.throwIfAborted();
     await rpc.open(spawn, defaults.workspace);
     signal.throwIfAborted();
-    if (await needsSignIn(rpc)) throw new Error(SIGN_IN_ERROR);
+    const signIn = await readAccount(rpc);
+    if (signIn.needsSignIn) throw new Error(SIGN_IN_ERROR);
     const models = await listModels(rpc);
     // Optional voice RPCs must not hold text-model readiness.
     const voices = Promise.all([
@@ -249,7 +254,13 @@ async function catalog(spawn: Spawn, signal: AbortSignal, host?: PreviewHost) {
       })
       .catch(() => undefined);
     detached = true;
-    return { models, voices, previews };
+    return {
+      models,
+      voices,
+      previews,
+      account: signIn.account,
+      signedIn: signIn.signedIn,
+    };
   } finally {
     if (!detached) await close();
   }
@@ -293,7 +304,10 @@ export class CodexProvider {
     return () => this.listeners.delete(listener);
   };
   private set(change: Partial<ProviderState>) {
-    this.state = Object.freeze({ ...this.state, ...change });
+    // The account line follows the catalog it was read with, and goes with it.
+    const { account: _, ...next } = { ...this.state, ...change };
+    const account = next.readiness === "ready" ? next.data?.account : undefined;
+    this.state = Object.freeze(account ? { ...next, account } : next);
     for (const listener of this.listeners) listener();
   }
   check() {
@@ -651,6 +665,45 @@ const modelChange = (model: string, data?: Catalog) => {
       : "",
   };
 };
+
+/** Signs Codex out on this computer. It asks first: the sign-in is shared
+ * with the person's own `codex`, and every Codex agent stops answering. */
+function CodexSignOut({ setup }: { setup: CodexSetup }) {
+  const { running } = useSyncExternalStore(setup.subscribe, setup.snapshot);
+  const [asking, setAsking] = useState(false);
+  if (running === "logout")
+    return (
+      <p role="status" className="m-0 text-body-sm text-secondary">
+        Signing out…
+      </p>
+    );
+  return asking ? (
+    <div className="grid gap-2">
+      <p className="m-0 text-body-sm text-secondary">
+        This signs Codex out on this computer, the codex command too. Your Codex
+        agents stop answering until you sign in again.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="destructive"
+          onClick={() => {
+            setAsking(false);
+            void setup.run("logout");
+          }}
+        >
+          Sign out of Codex
+        </Button>
+        <Button onClick={() => setAsking(false)}>Keep signed in</Button>
+      </div>
+    </div>
+  ) : (
+    <div>
+      <Button disabled={!!running} onClick={() => setAsking(true)}>
+        Sign out
+      </Button>
+    </div>
+  );
+}
 
 function CodexSignIn({
   login,
@@ -1181,13 +1234,25 @@ export function createTabs(
             </p>
           )}
         </form>
+        {state.readiness === "ready" && (state.account || data?.signedIn) && (
+          <div className="grid gap-3">
+            {state.account && (
+              <p role="status" className="m-0 text-body-sm text-secondary">
+                Codex {state.account}.
+              </p>
+            )}
+            {data?.signedIn && <CodexSignOut setup={setup} />}
+          </div>
+        )}
         <div className="grid gap-2" hidden={state.readiness === "ready"}>
           {installing.running ? (
             <div className="flex flex-wrap items-center gap-2">
               <p role="status" className="m-0 text-body-sm">
                 {installing.running === "login"
                   ? "Waiting for Codex sign-in…"
-                  : "Installing Codex…"}
+                  : installing.running === "logout"
+                    ? "Signing out…"
+                    : "Installing Codex…"}
               </p>
             </div>
           ) : checking ? (

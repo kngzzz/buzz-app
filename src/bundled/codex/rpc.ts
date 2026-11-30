@@ -346,11 +346,57 @@ export class AppServer {
 /** Whether Codex lacks an OpenAI sign-in that its model provider needs. A provider set with
  * `requires_openai_auth = false` brings its own credentials, so Codex asks for no sign-in. */
 export async function needsSignIn(rpc: AppServer) {
+  return (await readAccount(rpc)).needsSignIn;
+}
+
+/** Codex's sign-in as `account/read` reports it: whether one is missing, and
+ * who or what Codex runs as, to end "Codex …". Without a sign-in it needs
+ * none, so it runs on the model provider its config names. */
+export async function readAccount(rpc: AppServer) {
   const { account, requiresOpenaiAuth } = await rpc.request<{
     account: unknown;
     requiresOpenaiAuth?: boolean;
   }>("account/read");
-  return !account && requiresOpenaiAuth !== false;
+  if (!account && requiresOpenaiAuth !== false)
+    return { needsSignIn: true as const };
+  if (account) {
+    const described = describeAccount(account);
+    return {
+      needsSignIn: false as const,
+      signedIn: true as const,
+      ...(described && { account: described }),
+    };
+  }
+  const provider = await rpc
+    .request<{ config?: { model_provider?: unknown } }>("config/read", {
+      includeLayers: false,
+    })
+    .then(
+      ({ config }) => config?.model_provider,
+      () => undefined,
+    );
+  return {
+    needsSignIn: false as const,
+    signedIn: false as const,
+    account:
+      typeof provider === "string" && provider.trim()
+        ? `runs on ${provider.trim()} (set in Codex's config)`
+        : "runs on the model provider in Codex's config",
+  };
+}
+
+/** A signed-in account in words: the email and how it signed in, never a
+ * credential. */
+export function describeAccount(account: unknown): string | undefined {
+  if (!account || typeof account !== "object") return undefined;
+  const { type, email } = account as { type?: unknown; email?: unknown };
+  if (type === "apiKey") return "uses an OpenAI API key";
+  const via = type === "chatgpt" ? " via ChatGPT" : "";
+  return typeof email === "string" && email.trim()
+    ? `signed in as ${email.trim()}${via}`
+    : via
+      ? "signed in via ChatGPT"
+      : undefined;
 }
 
 export async function listModels(rpc: AppServer) {

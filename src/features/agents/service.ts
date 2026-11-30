@@ -1129,6 +1129,10 @@ export type AgentProviderSnapshot = Readonly<{
   attentionLabel?: string | null;
   /** Supporting status text, separate from the attention action. */
   attentionDescription?: string;
+  /** Who or what a ready harness runs as, to end "<Title> …": "signed in as
+   * ada@example.com via Claude subscription", "runs on gateway.example".
+   * Never a credential. */
+  account?: string;
   /** Installation and sign-in work must be cancelled before its dialog closes. */
   blocking?: boolean;
 }>;

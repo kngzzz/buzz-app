@@ -24,7 +24,12 @@ export type ClaudeStatus =
   /** Older than Buzz drives; Install updates it. */
   | Readonly<{ state: "outdated"; version: string }>
   | Readonly<{ state: "signed-out"; version: string }>
-  | Readonly<{ state: "ready"; version: string; account?: string }>
+  | Readonly<{
+      state: "ready";
+      version: string;
+      account?: string;
+      signedIn?: true;
+    }>
   | Readonly<{ state: "error"; message: string }>;
 
 const CHECK_TIMEOUT_MS = 15_000;
@@ -253,7 +258,7 @@ export type SetupState = Readonly<{
   modelsChecking: boolean;
   modelsError: string;
   checking: boolean;
-  running: "install" | "sign-in" | undefined;
+  running: "install" | "sign-in" | "sign-out" | undefined;
   /** The running or last step's output. */
   output: string;
   /** Why the latest release is not the one in use, after it failed its test. */
@@ -321,7 +326,11 @@ export class ClaudeSetup {
       !status
         ? { readiness: "checking", ...blocking }
         : status.state === "ready"
-          ? { readiness: "ready", ...blocking }
+          ? {
+              readiness: "ready",
+              ...blocking,
+              ...(status.account && { account: status.account }),
+            }
           : {
               readiness: "attention",
               ...blocking,
@@ -544,14 +553,14 @@ export class ClaudeSetup {
    * there is one; then checks again. Asked for by the person, it also
    * retries a release that failed its test, and shows only this step's
    * output. */
-  run(step: "install" | "sign-in", asked = true) {
+  run(step: "install" | "sign-in" | "sign-out", asked = true) {
     if (!this.spawn || this.state.running) return Promise.resolve();
     const work = this.perform(this.spawn, step, asked);
     return step === "install" ? this.hold(work) : work;
   }
   private async perform(
     spawn: Spawn,
-    step: "install" | "sign-in",
+    step: "install" | "sign-in" | "sign-out",
     asked: boolean,
   ) {
     this.cancelled = false;
@@ -560,8 +569,8 @@ export class ClaudeSetup {
     try {
       if (step === "install") await this.install(spawn);
       else
-        await this.auth.signIn?.((id, args, label) =>
-          this.step(spawn, id, args, label),
+        await (step === "sign-out" ? this.auth.signOut : this.auth.signIn)?.(
+          (id, args, label) => this.step(spawn, id, args, label),
         );
     } catch (error) {
       this.log(`\n${message(error)}`);

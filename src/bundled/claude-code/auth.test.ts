@@ -411,6 +411,9 @@ it("says who a sign-in is, and never calls an endpoint the environment sets sign
     new ClaudeAuth(host(subscription).spawn).check(),
   ).resolves.toEqual({
     account: "signed in as ada@example.com via Claude subscription",
+    // A sign-in Claude keeps, so setup offers to sign out; the token and the
+    // endpoint below are the environment's, which Buzz cannot remove.
+    signedIn: true,
   });
   // Claude reports a first-party sign-in beside the override; turns go to
   // the endpoint. Only its host is shown.

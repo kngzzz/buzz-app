@@ -42,10 +42,11 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "rollout-stat": ["rollout-stat"],
   "read-window": ["read-window"],
   login: ["login"],
+  logout: ["logout"],
   review: ["review"],
 };
 /** Starts `codex`, `app-server`, `install`, `use`, `adopt`, `home`,
- * `rollout-stat`, `read-window`, `login` and `review` as steps of `codex.sh`, which the manifest grants as `bash -c`; other
+ * `rollout-stat`, `read-window`, `login`, `logout` and `review` as steps of `codex.sh`, which the manifest grants as `bash -c`; other
  * processes start as declared. */
 export const withScript =
   (spawn: Spawn): Spawn =>
@@ -219,7 +220,7 @@ async function testRelease(spawn: Spawn, version: string) {
 export type SetupState = Readonly<{
   status: CodexStatus | undefined;
   checking: boolean;
-  running: "install" | "login" | undefined;
+  running: "install" | "login" | "logout" | undefined;
   /** The running or last step's output. */
   output: string;
   /** Why the latest release is not the one in use, after it failed its test. */
@@ -349,17 +350,18 @@ export class CodexSetup {
     return held;
   }
 
-  /** Installs or updates Buzz's copy, or runs sign-in; then checks again.
+  /** Installs or updates Buzz's copy, or runs sign-in or sign-out; then
+   * checks again.
    * Asked for by the person, it also retries a release that failed its test,
    * and shows only this step's output. */
-  run(step: "install" | "login", asked = true) {
+  run(step: "install" | "login" | "logout", asked = true) {
     if (!this.spawn || this.state.running) return Promise.resolve();
     const work = this.perform(this.spawn, step, asked);
     return step === "install" ? this.hold(work) : work;
   }
   private async perform(
     spawn: Spawn,
-    step: "install" | "login",
+    step: "install" | "login" | "logout",
     asked: boolean,
   ) {
     this.cancelled = false;
@@ -367,6 +369,8 @@ export class CodexSetup {
     this.set({ running: step, ...(asked ? { output: "" } : {}) });
     try {
       if (step === "install") await this.install(spawn);
+      else if (step === "logout")
+        await this.step(spawn, "logout", [], "Sign-out");
       else await this.step(spawn, "login", [], "Sign-in");
     } catch (error) {
       this.log(`\n${message(error)}`);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { HostProcessOptions } from "../../features/host/service";
-import { AppServer, type Wire } from "./rpc";
+import { AppServer, readAccount, type Wire } from "./rpc";
 function fixture(handler?: ConstructorParameters<typeof AppServer>[0]) {
   let options: HostProcessOptions | undefined;
   let exit!: (code: number) => void;
@@ -170,4 +170,43 @@ it("reopens a protected runtime with the same security check and a live process"
   await expect(rpc.reopen()).resolves.toBe(rpc);
   expect(rpc.exited).toBe(false);
   await rpc.close();
+});
+
+it("says who Codex runs as: the account, an API key, or its config's provider", async () => {
+  const asked = (answers: Record<string, unknown>) =>
+    readAccount({
+      request: async (method: string) => answers[method],
+    } as unknown as AppServer);
+  await expect(
+    asked({
+      "account/read": {
+        account: { type: "chatgpt", email: "ada@example.com", planType: "pro" },
+        requiresOpenaiAuth: true,
+      },
+    }),
+  ).resolves.toEqual({
+    needsSignIn: false,
+    signedIn: true,
+    account: "signed in as ada@example.com via ChatGPT",
+  });
+  await expect(
+    asked({
+      "account/read": { account: { type: "apiKey" }, requiresOpenaiAuth: true },
+    }),
+  ).resolves.toMatchObject({ account: "uses an OpenAI API key" });
+  // A provider that brings its own credentials needs no sign-in, and has
+  // none to sign out of.
+  await expect(
+    asked({
+      "account/read": { account: null, requiresOpenaiAuth: false },
+      "config/read": { config: { model_provider: "example" } },
+    }),
+  ).resolves.toEqual({
+    needsSignIn: false,
+    signedIn: false,
+    account: "runs on example (set in Codex's config)",
+  });
+  await expect(
+    asked({ "account/read": { account: null, requiresOpenaiAuth: true } }),
+  ).resolves.toEqual({ needsSignIn: true });
 });

@@ -167,6 +167,19 @@ it("lets Back hide a routed provider's blocking work and Forward restore it", as
   });
 });
 
+it("says who or what a ready harness runs as, and nothing once it is not ready", () => {
+  const { agents, update } = fixture({
+    readiness: "ready",
+    account: "signed in as ada@example.com via Echo",
+  });
+  render(<AgentDefaults agents={agents} />);
+  expect(
+    screen.getByText("Signed in as ada@example.com via Echo"),
+  ).toBeVisible();
+  update({ readiness: "attention", account: "signed in as ada@example.com" });
+  expect(screen.queryByText(/ada@example.com/)).toBeNull();
+});
+
 it("keeps status-only attention noninteractive and restores the default setup action", async () => {
   const { agents, update } = fixture({
     readiness: "attention",

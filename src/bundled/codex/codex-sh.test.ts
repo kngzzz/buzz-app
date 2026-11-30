@@ -557,6 +557,33 @@ it("signs in to Buzz's home, as before, when Codex keeps sign-ins in the keyring
   );
 });
 
+it("signs out of the shared home, so the user's own Codex is signed out too", async () => {
+  const f = await echoing();
+  const review = `${f.dir}-review-home`;
+  await f.step("review");
+  await writeFile(join(review, "workspace"), "earlier\n");
+  const { stdout } = await f.step("logout");
+  expect(stdout.trim().split("\n")).toEqual([f.codex, "logout"]);
+  // A review must not find the workspace of a sign-in that is gone.
+  expect(await readdir(review)).not.toContain("workspace");
+});
+
+it("signs out of Buzz's home when Codex keeps sign-ins in the keyring", async () => {
+  const f = await echoing();
+  await mkdir(f.codex);
+  await writeFile(
+    join(f.codex, "config.toml"),
+    'cli_auth_credentials_store = "keyring"\n',
+  );
+  const { stdout } = await f.step("logout");
+  expect(stdout.trim().split("\n")).toEqual([
+    f.own,
+    "-c",
+    `sqlite_home=${f.own}`,
+    "logout",
+  ]);
+});
+
 it("makes a review wait for a sign-in in progress", async () => {
   const f = await signingIn(chatgpt, true);
   // Signing in again, so the sign-in that review sees names the workspace.

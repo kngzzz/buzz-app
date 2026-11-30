@@ -4,6 +4,7 @@
 import type { ModelChoice } from "../../features/agents/ModelPicker";
 import type { Pi } from "./pi";
 import type { ReviewPrompt } from "../../features/agent-protection/models";
+import type { AgentProviderSnapshot } from "../../features/agents/service";
 
 export type Provider = Readonly<{
   id: string;
@@ -54,6 +55,68 @@ export function runsAt(levels: readonly string[], level: string) {
     levels[0] ??
     "off"
   );
+}
+
+/** Pi as Agent setup lists it: ready when Pi's own settings name a provider
+ * that is set up and a model, and what those are. Pi's settings stay Pi's:
+ * this only reads them. */
+export class PiProvider {
+  private state: AgentProviderSnapshot = { readiness: "checking" };
+  private readonly listeners = new Set<() => void>();
+  private checking: Promise<void> | undefined;
+
+  constructor(private readonly setup: Pick<PiSetup, "providers">) {}
+
+  snapshot = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  private update(state: AgentProviderSnapshot) {
+    this.state = state;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Reads Pi's settings again, which the `pi` command changes. */
+  check = (): Promise<void> => {
+    this.checking ??= this.setup
+      .providers()
+      .then(
+        ({ providers, defaults }) => {
+          const provider = providers.find(
+            (item) => item.id === defaults.provider,
+          );
+          const model = defaults.model?.trim();
+          this.update(
+            provider?.configured && model
+              ? {
+                  readiness: "ready",
+                  account: `runs on ${provider.name} with ${model}, from Pi's settings`,
+                }
+              : {
+                  readiness: "attention",
+                  attentionLabel: "Set up Pi",
+                  attentionDescription: !provider
+                    ? "Pi's settings name no provider."
+                    : !provider.configured
+                      ? `${provider.name} isn't set up in Pi.`
+                      : `Pi's settings name no model for ${provider.name}.`,
+                },
+          );
+        },
+        () =>
+          this.update({
+            readiness: "attention",
+            attentionLabel: "Check Pi setup",
+          }),
+      )
+      .finally(() => {
+        this.checking = undefined;
+      });
+    return this.checking;
+  };
 }
 
 export class PiSetup {

@@ -11,6 +11,8 @@
 #   login                          signs in to Codex in Buzz's review home,
 #                                  records the ChatGPT workspace, and leaves
 #                                  the sign-in for the shared one
+#   logout                         signs Codex out of the shared sign-in,
+#                                  which the user's own `codex` uses too
 #   review                         makes Buzz's review home, and prints it, the
 #                                  state folder it links to and the workspace,
 #                                  while the sign-in still names it
@@ -62,7 +64,7 @@ shift
 # out of the user's Codex history, and the Codex app, which holds a writer lock
 # on each recent thread it reopens, can't block them. It links in only the
 # settings, sign-in and instructions, and never replaces a file in the way.
-case "$command" in run | adopt | home | login | review)
+case "$command" in run | adopt | home | login | logout | review)
   mkdir -p "${CODEX_HOME:-$HOME/.codex}"
   shared=$(cd "${CODEX_HOME:-$HOME/.codex}" && pwd -P)
   mkdir -p -m 700 "$dir-home"
@@ -267,6 +269,23 @@ login | review)
   if [ -n "$workspace" ] && [ "$(chatgpt_workspace "$review/auth.json")" = "$workspace" ]; then
     printf '%s\n' "$workspace"
   fi
+  ;;
+logout)
+  version="${BUZZ_CODEX_VERSION:-$(cat "$dir/current" 2>/dev/null)}"
+  valid "$version" || { echo "Codex is not installed" >&2; exit 127; }
+  # So a review never starts on the sign-in being removed, and never finds the
+  # workspace of one that is gone.
+  lock "$dir-home.lock"
+  rm -f "$dir-review-home/workspace"
+  # A sign-in kept in the keyring is the one saved for Buzz's home, where
+  # `login` made it.
+  if grep -Eq "^[[:space:]]*cli_auth_credentials_store[[:space:]]*=[[:space:]]*[\"']keyring[\"']" \
+    "$shared/config.toml" 2>/dev/null; then
+    exec "$dir/$version/bin/codex" -c "sqlite_home=$home" logout 9>&-
+  fi
+  # Buzz's home only links to the sign-in; Codex removes the shared file, as
+  # `codex logout` there would, so every Codex on this computer is signed out.
+  CODEX_HOME="$shared" exec "$dir/$version/bin/codex" logout 9>&-
   ;;
 rollout-stat)
   if [ "$(uname)" = Darwin ]; then

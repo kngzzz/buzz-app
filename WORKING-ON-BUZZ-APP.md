@@ -68,6 +68,8 @@ Claude, Codex and Pi are independent adapters, **not wrappers around ACP**; Goos
 
 **Hermes setup.** Hermes does not use Buzz's keys or Claude's sign-in. Give Hermes its own key in a terminal: run `hermes auth add anthropic` (the command Hermes's own message names; not run in this lab), or put `ANTHROPIC_API_KEY` in `~/.hermes/.env`. Then press **Refresh** in Hermes's dialog in **Settings → Agent setup**. `hermes auth list` shows which credential Hermes found and where it came from. In the lab, Hermes worked only while the app's environment held `CLAUDE_CODE_OAUTH_TOKEN`, and showed “No Anthropic credentials found” without it.
 
+**Installing on a new Linux machine.** [docs/linux-install.md](docs/linux-install.md) says what a new machine needs before the first run and what each harness shows there.
+
 ### First OMP plugin: the smallest useful experiment
 
 1. Develop it as an **external desktop plugin** first. API v1 wants `manifest.json` and a single self-contained `plugin.js` exporting `inject` and `apply`; no runtime imports or split chunks, React from `ctx.react`. Give it a unique ID, declare the OMP executable under `host.processes` and only the additional grants it needs. Use the [authoring guide](docs/plugin-authoring-guide.md) and [author types](src/plugins/author.ts); [Codex with MCP](https://github.com/panosdigital/buzz-plugin-codex-with-mcp) is a real third-party example to **read**, not an installation dependency. For a bundled experiment the equivalent registry entry belongs in `src/bundled/index.ts`.

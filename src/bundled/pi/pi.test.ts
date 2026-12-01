@@ -123,12 +123,12 @@ it("says why a host could not start, and starts another for the next request", a
   await vi.waitFor(() => expect(host.processes).toHaveLength(1));
   host.processes[0]?.exit(
     127,
-    "Installing…\nPi needs Node.js 22.19 or later. Install it from nodejs.org or with Homebrew, then try again.\n",
+    "Installing…\nPi needs Node.js 22.19 or later. Install it from nodejs.org or with your package manager, then try again.\n",
   );
   const error = await failed.catch((reason: unknown) => reason);
   expect(error).not.toBeInstanceOf(PiStopped);
   expect((error as Error).message).toBe(
-    "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with Homebrew, then try again.",
+    "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with your package manager, then try again.",
   );
   const retried = pi.request("ping");
   await vi.waitFor(() => expect(host.processes).toHaveLength(2));

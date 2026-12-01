@@ -29,7 +29,7 @@ const fail = (message, code = 1) => {
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (!(major > 22 || (major === 22 && minor >= 19)))
   fail(
-    "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with Homebrew, then try again.",
+    "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with your package manager, then try again.",
     127,
   );
 // `node:sqlite` is experimental, and says so on every start. A flag would

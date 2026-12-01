@@ -320,7 +320,7 @@ it("sends a provider that signs in without a key to the pi command", async () =>
 it("says why Pi could not start, and tries again", async () => {
   const fail: Record<string, string> = {
     providers:
-      "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with Homebrew, then try again.",
+      "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with your package manager, then try again.",
   };
   created(fakePi(fail));
   const dialog = await openChoices();

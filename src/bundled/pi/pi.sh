@@ -18,7 +18,7 @@ usable "$node" ||
   node=$("${SHELL:-/bin/sh}" -lic 'printf "\n@buzz-node@%s\n" "$(command -v node)"' \
     </dev/null 2>/dev/null | sed -n 's/^@buzz-node@//p' | tail -n 1 || true)
 usable "$node" || {
-  echo "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with Homebrew, then try again." >&2
+  echo "Pi needs Node.js 22.19 or later. Install it from nodejs.org or with your package manager, then try again." >&2
   exit 127
 }
 

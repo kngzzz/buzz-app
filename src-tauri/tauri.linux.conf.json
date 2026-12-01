@@ -1,5 +1,12 @@
 {
   "productName": "Buzz Foundation",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "recommends": ["gnome-keyring"]
+      }
+    }
+  },
   "app": {
     "windows": [
       {

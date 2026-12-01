@@ -25,6 +25,12 @@ const MALFORMED: &str = "Saved identity is malformed; nothing was changed. Keep 
 // Keyring only. Not MALFORMED: deleting refuses too, so removing the key can't work here.
 #[cfg(not(test))]
 const AMBIGUOUS: &str = "More than one saved identity matches in secure storage, so Buzz can't tell which to use; nothing was changed. Remove the extra Buzz entries with your keyring app, then retry.";
+// The store did not answer. On Linux that is most often a desktop session
+// with no keyring running or unlocked; the package can only recommend one.
+#[cfg(all(not(test), not(target_os = "linux")))]
+const UNAVAILABLE: &str = "Your identity could not be accessed in secure storage. Unlock your credential store and retry without changing keys.";
+#[cfg(all(not(test), target_os = "linux"))]
+const UNAVAILABLE: &str = "Your identity could not be accessed in secure storage. Unlock your credential store and retry without changing keys. Buzz needs a running, unlocked keyring: install gnome-keyring, then log out and log in again.";
 
 // Batch-local conversation keys avoid repeating ECDH for every self-encrypted slot.
 // Callers enforce their encoded-payload budget before reaching this helper.
@@ -190,11 +196,15 @@ fn read_saved(
     match read() {
         Ok(value) => Ok(Some(value)),
         Err(credentials::Error::Absent) => Ok(None),
-        Err(credentials::Error::Denied) => Err("Secure storage access was denied. Allow access and retry; nothing was changed.".into()),
-        Err(credentials::Error::Busy) => Err("Another Buzz app is accessing secure storage. Retry shortly.".into()),
+        Err(credentials::Error::Denied) => Err(
+            "Secure storage access was denied. Allow access and retry; nothing was changed.".into(),
+        ),
+        Err(credentials::Error::Busy) => {
+            Err("Another Buzz app is accessing secure storage. Retry shortly.".into())
+        }
         Err(credentials::Error::Corrupt) => Err(MALFORMED.into()),
         Err(credentials::Error::Ambiguous) => Err(AMBIGUOUS.into()),
-        Err(_) => Err("Your identity could not be accessed in secure storage. Unlock your credential store and retry without changing keys.".into()),
+        Err(_) => Err(UNAVAILABLE.into()),
     }
 }
 #[cfg(not(test))]
@@ -269,13 +279,18 @@ mod keyring_platform {
     use buzz_credential_store::Error;
     fn error(error: Error) -> String {
         match error {
-            Error::Occupied => "An identity is already saved; nothing was overwritten. Restart to restore it.",
-            Error::Denied => "Secure storage access was denied. Allow access and retry; no identity was created.",
+            Error::Occupied => {
+                "An identity is already saved; nothing was overwritten. Restart to restore it."
+            }
+            Error::Denied => {
+                "Secure storage access was denied. Allow access and retry; no identity was created."
+            }
             Error::Busy => "Another Buzz app is accessing secure storage. Retry shortly.",
             Error::Corrupt => MALFORMED,
             Error::Ambiguous => AMBIGUOUS,
-            _ => "Your identity could not be accessed in secure storage. Unlock your credential store and retry without changing keys.",
-        }.into()
+            _ => UNAVAILABLE,
+        }
+        .into()
     }
     impl Store for OsStore {
         fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>> {

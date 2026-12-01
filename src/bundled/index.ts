@@ -246,17 +246,17 @@ export const bundledPlugins: readonly BundledPlugin[] = [
   {
     manifest: { ...piManifest, apiVersion: 1 },
     module: pi,
-    enabledByDefault: false,
+    enabledByDefault: true,
   },
   {
     manifest: { ...ompManifest, apiVersion: 1 },
     module: omp,
-    enabledByDefault: false,
+    enabledByDefault: true,
   },
   {
     manifest: { ...hermesManifest, apiVersion: 1 },
     module: hermes,
-    enabledByDefault: false,
+    enabledByDefault: true,
   },
   {
     manifest: { ...changesetsManifest, apiVersion: 1 },

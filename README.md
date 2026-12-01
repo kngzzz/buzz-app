@@ -70,7 +70,7 @@ and write instructions. Then click **Create agent**.
 | Claude | macOS, Linux | An Anthropic API key, unless Claude already works on this computer. Click **Install integration** to download Buzz's own copy (about 250 MB), then **Add Claude API key**. It shares settings with the `claude` in your terminal but doesn't change it. |
 | Codex | macOS, Linux | A ChatGPT or OpenAI account. Click **Install integration** (about 130 MB), then **Sign in** in your browser. |
 | Goose | macOS, Linux, Windows | Included with Buzz. Choose a model provider and enter its key in **Settings → Agent setup → Harness defaults → Goose**. Providers that sign in through goose instead need `goose configure` from the separate goose CLI. |
-| Pi | macOS, Linux, Windows | Node.js 22.19 or later. Turn on **Pi** in **Settings → Plugins** first. Click the model, choose a provider, paste its **API key**, and click **Save to Pi**. Providers that sign in another way need `pi`, then `/login`, in your terminal. |
+| Pi | macOS, Linux, Windows | Node.js 22.19 or later. Click the model, choose a provider, paste its **API key**, and click **Save to Pi**. Providers that sign in another way need `pi`, then `/login`, in your terminal. |
 
 The install and sign-in buttons appear in the create dialog, beside
 **Harness** or in the **Model** row, and in

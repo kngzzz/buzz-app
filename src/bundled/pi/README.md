@@ -4,7 +4,7 @@ Create agents that run Pi on your computer, with any provider Pi supports, and a
 
 ## Getting started
 
-1. Turn on **Pi** in **Settings** → **Plugins**. Pi needs Node.js 22.19 or later on this computer.
+1. Install Node.js 22.19 or later on this computer. Pi is on unless you turned it off in **Settings** → **Plugins**.
 2. Choose **New agent** → **Create a new agent**, pick **Pi** as the **Harness**, and choose its provider and model.
 3. Mention your agent in a conversation to give it work.
 

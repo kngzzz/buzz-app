@@ -178,9 +178,11 @@ if that desktop app is up and running.
   who or what it runs as, such as the signed-in account or the provider.
   Claude and Codex can be signed out from their row's configuration; that
   also signs out the `claude` or `codex` command on this computer.
-  OMP and Hermes are plugins to turn on in **Settings → Plugins**. They run
-  the `omp` or `hermes` command already installed on this computer, on the
-  providers and keys set up with that command. They have no **Activity** tab.
+  OMP and Hermes run the `omp` or `hermes` command already installed on this
+  computer, on the providers and keys set up with that command, not on Buzz's
+  keys or Claude's sign-in. For Hermes, run `hermes auth add anthropic` in a
+  terminal or put `ANTHROPIC_API_KEY` in `~/.hermes/.env`, then press
+  **Refresh** in its setup dialog. They have no **Activity** tab.
 - **An agent's page** has its identity and instructions, settings, **Memory**,
   **Activity** (its past sessions) and plugin tabs such as **Attention**.
   Local Claude and Codex transcripts can open on recent activity. Choose

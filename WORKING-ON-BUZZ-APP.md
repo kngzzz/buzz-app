@@ -59,10 +59,14 @@ Most product features are Cordis plugins. `inject` lists services; `apply(ctx)` 
 |---|---|---|
 | [Claude](src/bundled/claude-code) | Installed integration drives the Claude CLI with stream-JSON I/O; resumes the provider session. Can use compatible existing CLI settings; not a copy of the terminal UI. | Desktop macOS/Linux; explicit registration guard excludes Windows. |
 | [Codex](src/bundled/codex) | A local `codex app-server` shared across local agents; separate Codex thread per Buzz conversation, with saved bindings and a Buzz-owned Codex home. | Desktop macOS/Linux; same Windows guard. |
-| [Pi](src/bundled/pi) | One Node host with Pi **durable** and separate agent storage. This is not an invocation of the interactive `pi` binary: extensions and provider setup may differ. | Desktop macOS/Linux/Windows; off by default; Node ≥22.19. |
+| [Pi](src/bundled/pi) | One Node host with Pi **durable** and separate agent storage. This is not an invocation of the interactive `pi` binary: extensions and provider setup may differ. | Desktop macOS/Linux/Windows; Node ≥22.19. On by default in this fork (off upstream). |
 | [Goose](src/bundled/goose) | Bundled `goose-acp` executable; ACP session per conversation. | Desktop macOS/Linux/Windows. |
+| [OMP](src/bundled/omp) | Fork only. Runs the installed `omp --mode acp` on the ACP client that Goose uses ([`acp-harness`](src/bundled/acp-harness)). Uses OMP's own providers and keys. | Tested on Linux only. On by default in this fork. |
+| [Hermes](src/bundled/hermes) | Fork only. Runs the installed `hermes acp` on the same client. Uses Hermes's own providers and keys. | Tested on Linux only. On by default in this fork. |
 
-These are independent adapters, **not four wrappers around ACP**. None of the four registers a runnable harness in the browser. Windows support above is from the code/README, not a Windows run.
+Claude, Codex and Pi are independent adapters, **not wrappers around ACP**; Goose, OMP and Hermes share one ACP client. None of them registers a runnable harness in the browser. Windows support above is from the code/README, not a Windows run.
+
+**Hermes setup.** Hermes does not use Buzz's keys or Claude's sign-in. Give Hermes its own key in a terminal: run `hermes auth add anthropic` (the command Hermes's own message names; not run in this lab), or put `ANTHROPIC_API_KEY` in `~/.hermes/.env`. Then press **Refresh** in Hermes's dialog in **Settings → Agent setup**. `hermes auth list` shows which credential Hermes found and where it came from. In the lab, Hermes worked only while the app's environment held `CLAUDE_CODE_OAUTH_TOKEN`, and showed “No Anthropic credentials found” without it.
 
 ### First OMP plugin: the smallest useful experiment
 

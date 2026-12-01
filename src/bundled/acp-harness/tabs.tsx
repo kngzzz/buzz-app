@@ -37,6 +37,10 @@ const message = (error: unknown) =>
 
 const named = (level: string) => level.charAt(0).toUpperCase() + level.slice(1);
 
+/** A compact choice with its error and Try again, as one block. */
+const RECOVERY =
+  "flex max-w-full flex-wrap items-center justify-end gap-2 text-right text-body-sm";
+
 const SCOPES = [
   {
     label: "",
@@ -209,7 +213,7 @@ export function createTabs({
     const fallback = catalog.value?.current ?? "";
     const ready = catalog.status === "ready" && !!(value || fallback).trim();
     useEffect(() => onReadyChange?.(ready), [onReadyChange, ready]);
-    return (
+    const field = (
       <ModelDiscoveryRecovery
         error={catalog.status === "error" ? catalog.error : undefined}
         loading={catalog.status === "loading"}
@@ -241,6 +245,9 @@ export function createTabs({
         />
       </ModelDiscoveryRecovery>
     );
+    // One child in a row's trailing, so the row keeps its title's width
+    // when the error is a sentence: it wraps under the choice instead.
+    return compact ? <div className={RECOVERY}>{field}</div> : field;
   }
 
   /** The thinking level turns run on: the harness's own, or one it offers
@@ -312,14 +319,16 @@ export function createTabs({
       />
     );
     return compact ? (
-      <ModelDiscoveryRecovery
-        error={failed}
-        loading={efforts.status === "loading"}
-        retry={retry}
-        disabled={disabled}
-      >
-        {select}
-      </ModelDiscoveryRecovery>
+      <div className={RECOVERY}>
+        <ModelDiscoveryRecovery
+          error={failed}
+          loading={efforts.status === "loading"}
+          retry={retry}
+          disabled={disabled}
+        >
+          {select}
+        </ModelDiscoveryRecovery>
+      </div>
     ) : (
       select
     );

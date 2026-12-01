@@ -17,6 +17,8 @@ export const OMP: PlainSpec = {
     "OMP on this computer, with any provider OMP supports. Each thread it is mentioned in is one continuing session.",
   program: "omp",
   command: "omp",
+  // `omp` runs on Bun, and stops on an older one.
+  requires: "OMP needs Bun 1.4.4 or later.",
   // OMP started with a display reaches for the desktop; a Buzz agent has none.
   env: { DISPLAY: null, WAYLAND_DISPLAY: null },
   options: { model: "model", effort: "thinking" },

@@ -21,6 +21,9 @@ export type PlainSpec = Readonly<{
   program: string;
   /** The command its owner sets it up with, for the setup dialog's help. */
   command: string;
+  /** What the command needs to start, as a sentence for when it is not
+   * found: a missing runtime looks the same as a missing command. */
+  requires?: string;
   /** Its environment, under each launch's own. */
   env?: Readonly<Record<string, string | null>>;
   /** The ids of its session options for the model and the thinking level. */
@@ -46,7 +49,7 @@ export function plainHooks(
   return {
     label: spec.title,
     program: spec.program,
-    missing: `${spec.title} is not installed on this computer, or Buzz cannot find the ${spec.command} command.`,
+    missing: `${spec.title} is not installed on this computer, or Buzz cannot find the ${spec.command} command.${spec.requires ? ` ${spec.requires}` : ""}`,
     // The owner's own install, found on their login shell's PATH.
     diagnoseStartup: true,
     env: spec.env ?? {},

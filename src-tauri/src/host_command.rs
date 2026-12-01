@@ -442,10 +442,38 @@ pub(crate) fn effective_path() -> OsString {
             .filter(|value| !value.is_empty());
         compose_path(std::env::var_os("HOME").as_deref(), login_shell, &path)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        with_user_folders(std::env::var_os("HOME").as_deref(), &path)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         path
     }
+}
+
+/// The folders per-user installers put commands in, under the home folder.
+#[cfg(target_os = "linux")]
+const USER_FOLDERS: [&str; 4] = [".local/bin", ".bun/bin", ".npm-global/bin", ".cargo/bin"];
+
+/// The desktop session's PATH, then the per-user folders it lacks. A launcher
+/// starts Buzz without the lines installers add to rc files such as .bashrc,
+/// so a command the terminal finds would otherwise be missing here. They come
+/// last: what the session already finds still runs.
+#[cfg(target_os = "linux")]
+fn with_user_folders(home: Option<&OsStr>, inherited: &OsStr) -> OsString {
+    let mut directories = std::env::split_paths(inherited)
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .collect::<Vec<_>>();
+    for folder in USER_FOLDERS {
+        let Some(directory) = home.map(|home| Path::new(home).join(folder)) else {
+            break;
+        };
+        if !directories.contains(&directory) {
+            directories.push(directory);
+        }
+    }
+    std::env::join_paths(directories).unwrap_or_else(|_| inherited.to_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -707,6 +735,18 @@ mod tests {
         let first = |directory: &Path| directories.iter().position(|item| item == directory);
         assert_eq!(first(&Path::new(&home).join(".local/bin")), Some(0));
         assert!(first(Path::new("/usr/local/bin")) > Some(0));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn per_user_folders_follow_the_session_path() {
+        assert_eq!(
+            super::with_user_folders(
+                Some("/home/me".as_ref()),
+                "/home/me/.local/bin:/usr/bin".as_ref()
+            ),
+            "/home/me/.local/bin:/usr/bin:/home/me/.bun/bin:/home/me/.npm-global/bin:/home/me/.cargo/bin"
+        );
     }
 
     #[cfg(target_os = "macos")]
